@@ -192,8 +192,34 @@ local frameCounter = 0
 local gameStarted = false
 local lastUIHiddenState = false
 local completedConstructionsHistory = {}
-local trackedConstructions = {}  -- [unitID] = {unitID, unitDefID, team, buildProgress}
+local trackedConstructions = {}  -- [unitID] = {unitID, unitDefID, team, buildProgress, x, y, z}
 local trackedCommanders = {}     -- [teamID] = {unitID, unitDefID}
+
+-- Caches for values that don't change mid-game
+local teamColorCache = {}
+local teamNameCache = {}
+
+-- Secondary index: [teamID][unitDefID] = {unitID, ...}
+local completedByTeamAndDef = {}
+
+-- [teamID][unitID] = {unit_id, unit_name, unit_def_id, completion_time, pos_x, pos_y, pos_z}
+local completedRecordsByTeam = {}
+
+-- [teamID][unitID] = {unit_id, unit_name, unit_def_id, death_time, pos_x, pos_y, pos_z}
+local lostRecordsByTeam = {}
+
+-- Persists (marked dead) after the commander dies, unlike trackedCommanders.
+-- [teamID] = {unit_id, unit_def_id, health_percent, is_dead, pos_x, pos_y, pos_z}
+local commanderRecordByTeam = {}
+
+-- Pre-built progress squares arrays (0-10 filled squares) to avoid per-frame allocations
+local PROGRESS_SQUARES_CACHE = {}
+for _i = 0, 10 do
+    PROGRESS_SQUARES_CACHE[_i] = {}
+    for _j = 1, _i do
+        PROGRESS_SQUARES_CACHE[_i][_j] = {is_filled = true}
+    end
+end
 
 
 -- Position state
@@ -204,7 +230,6 @@ local widgetPosY = 100
 local document
 local dm_handle
 local collapsed = false
-local dataDirty = false
 
 -- Category filter state
 local activeCategories = {
@@ -329,6 +354,13 @@ local function InitializeTrackingTables()
 end
 
 local function RebuildTrackingTables()
+    teamColorCache = {}
+    teamNameCache = {}
+    completedConstructionsHistory = {}
+    completedByTeamAndDef = {}
+    completedRecordsByTeam = {}
+    lostRecordsByTeam = {}
+    commanderRecordByTeam = {}
     InitializeTrackingTables()
 end
 
@@ -510,17 +542,22 @@ function widget:SelectConstruction(event)
         return false
     end
 
-    -- Get hidden span elements by class name - NOTE: Lua arrays are 1-indexed!
-    local unitIDSpan = element:GetElementsByClassName("unit-id")[1]
-    local unitDefIDSpan = element:GetElementsByClassName("unit-def-id")[1]
-    local teamIDSpan = element:GetElementsByClassName("team-id")[1]
-    local isCompletedSpan = element:GetElementsByClassName("is-completed")[1]
+    -- Dead commander: no unit left to select, jump the camera instead.
+    if element:GetAttribute("data-is-dead") == "true" then
+        local x = tonumber(element:GetAttribute("data-pos-x"))
+        local y = tonumber(element:GetAttribute("data-pos-y"))
+        local z = tonumber(element:GetAttribute("data-pos-z"))
+        if x and y and z then
+            Spring.SetCameraTarget(x, y, z, 1)
+            return true
+        end
+        return false
+    end
 
-    local unitID = unitIDSpan and tonumber(unitIDSpan.inner_rml) or nil
-    local unitDefID = unitDefIDSpan and tonumber(unitDefIDSpan.inner_rml) or nil
-    local teamID = teamIDSpan and tonumber(teamIDSpan.inner_rml) or nil
-    local isCompletedText = isCompletedSpan and isCompletedSpan.inner_rml or "false"
-    local isCompleted = isCompletedText == "true"
+    local unitID = tonumber(element:GetAttribute("data-unit-id"))
+    local unitDefID = tonumber(element:GetAttribute("data-unit-def-id"))
+    local teamID = tonumber(element:GetAttribute("data-team-id"))
+    local isCompleted = element:GetAttribute("data-is-completed") == "true"
 
     if isCompleted and not unitID then
         -- Completed construction - select all units of this type
@@ -529,28 +566,24 @@ function widget:SelectConstruction(event)
             local validUnitIDs = {}
             local sumX, sumY, sumZ = 0, 0, 0
             local count = 0
-            local allUnits = spGetAllUnits()
-            for _, checkUnitID in ipairs(allUnits) do
-                if completedConstructionsHistory[checkUnitID] then
-                    local checkUnitDefID = spGetUnitDefID(checkUnitID)
-                    local checkUnitTeam = spGetUnitTeam(checkUnitID)
-
-                    if checkUnitDefID == unitDefID and checkUnitTeam == teamID and Spring.ValidUnitID(checkUnitID) then
+            local unitList = completedByTeamAndDef[teamID] and completedByTeamAndDef[teamID][unitDefID]
+            if unitList then
+                local unitDef = UnitDefs[unitDefID]
+                local r, g, b = Spring.GetTeamColor(teamID)
+                local unitName = GetUnitDisplayName(unitDefID) or "Unknown"
+                for _, checkUnitID in ipairs(unitList) do
+                    if Spring.ValidUnitID(checkUnitID) then
                         table.insert(validUnitIDs, checkUnitID)
                         local x, y, z = Spring.GetUnitPosition(checkUnitID)
                         if x then
-                            local unitDef = UnitDefs[unitDefID]
-                            local r, g, b = Spring.GetTeamColor(teamID)
-
                             selectedUnitsToHighlight[checkUnitID] = {
                                 x = x,
                                 y = y,
                                 z = z,
                                 radius = unitDef and unitDef.radius or 50,
                                 teamColor = {r, g, b},
-                                unitName = GetUnitDisplayName(unitDefID) or "Unknown"
+                                unitName = unitName
                             }
-
                             sumX, sumY, sumZ = sumX + x, sumY + y, sumZ + z
                             count = count + 1
                         end
@@ -577,58 +610,97 @@ function widget:SelectConstruction(event)
     return false
 end
 
+-- Lost-construction rows have no live unit to select, just jump the camera.
+function widget:FindDeathLocation(event)
+    local element = event.current_element
+    if not element then
+        return false
+    end
 
-function GetCommanderInfo()
-    local commanders = {}
+    local x = tonumber(element:GetAttribute("data-pos-x"))
+    local y = tonumber(element:GetAttribute("data-pos-y"))
+    local z = tonumber(element:GetAttribute("data-pos-z"))
 
+    if x and y and z then
+        Spring.SetCameraTarget(x, y, z, 1)
+        return true
+    end
+    return false
+end
+
+
+-- Commanders move, so unlike trackedConstructions, position is re-queried every rebuild.
+local function UpdateCommanderRecords()
     for teamID, data in pairs(trackedCommanders) do
         if Spring.ValidUnitID(data.unitID) then
             local health, maxHealth = spGetUnitHealth(data.unitID)
 
             if health and maxHealth and maxHealth > 0 then
-                commanders[teamID] = {
-                    unitID = data.unitID,
-                    unitDefID = data.unitDefID,
-                    health = health / maxHealth
+                local x, y, z = spGetUnitPosition(data.unitID)
+                commanderRecordByTeam[teamID] = {
+                    unit_id = data.unitID,
+                    unit_def_id = data.unitDefID,
+                    health_percent = health / maxHealth,
+                    is_dead = false,
+                    pos_x = x,
+                    pos_y = y,
+                    pos_z = z
                 }
             end
         end
     end
-
-    return commanders
 end
 
 function GetCurrentConstructions()
     local activeConstructions = {}
-    local completedConstructions = {}
 
     for unitID, data in pairs(trackedConstructions) do
         if Spring.ValidUnitID(unitID) then
             local _, _, _, _, buildProgress = spGetUnitHealth(unitID)
 
             if buildProgress then
-                data.buildProgress = buildProgress
-
-                local constructionData = {
-                    unitID = data.unitID,
-                    unitDefID = data.unitDefID,
-                    team = data.team,
-                    buildProgress = buildProgress
-                }
+                -- Buildings don't move, so grab position once and cache it for after death.
+                if not data.x then
+                    data.x, data.y, data.z = spGetUnitPosition(unitID)
+                end
 
                 if buildProgress < 1.0 then
-                    table.insert(activeConstructions, constructionData)
+                    data.buildProgress = buildProgress
+                    table.insert(activeConstructions, {
+                        unitID = data.unitID,
+                        unitDefID = data.unitDefID,
+                        team = data.team,
+                        buildProgress = buildProgress
+                    })
                 else
-                    if not completedConstructionsHistory[unitID] then
-                        completedConstructionsHistory[unitID] = Spring.GetGameSeconds()
-                    end
-                    table.insert(completedConstructions, constructionData)
+                    -- Just finished: record once and stop polling its health forever.
+                    local tID = data.team
+                    local dID = data.unitDefID
+                    local completionTime = Spring.GetGameSeconds()
+                    completedConstructionsHistory[unitID] = completionTime
+
+                    if not completedByTeamAndDef[tID] then completedByTeamAndDef[tID] = {} end
+                    if not completedByTeamAndDef[tID][dID] then completedByTeamAndDef[tID][dID] = {} end
+                    table.insert(completedByTeamAndDef[tID][dID], unitID)
+
+                    if not completedRecordsByTeam[tID] then completedRecordsByTeam[tID] = {} end
+                    completedRecordsByTeam[tID][unitID] = {
+                        unit_id = unitID,
+                        unit_name = GetUnitDisplayName(dID),
+                        unit_def_id = dID,
+                        completion_time = completionTime,
+                        pos_x = data.x,
+                        pos_y = data.y,
+                        pos_z = data.z
+                    }
+
+                    trackedConstructions[unitID] = nil
                 end
             end
         end
     end
 
-    return activeConstructions, completedConstructions
+    return activeConstructions
 end
 
 function ShouldTrackUnit(unitID, unitTeam)
@@ -640,20 +712,27 @@ function ShouldTrackUnit(unitID, unitTeam)
 end
 
 function GetTeamDisplayName(teamID)
+    if teamNameCache[teamID] then return teamNameCache[teamID] end
     local playerList = Spring.GetPlayerList()
     for _, playerID in ipairs(playerList) do
         local playerName, _, isSpec, playerTeam = spGetPlayerInfo(playerID)
         if playerTeam == teamID and playerName and not isSpec then
+            teamNameCache[teamID] = playerName
             return playerName
         end
     end
-    return "Team " .. teamID
+    local name = "Team " .. teamID
+    teamNameCache[teamID] = name
+    return name
 end
 
 
 local function GetTeamColorString(teamID)
+    if teamColorCache[teamID] then return teamColorCache[teamID] end
     local r, g, b = Spring.GetTeamColor(teamID)
-    return string.format("rgb(%d,%d,%d)", math.floor(r * 255), math.floor(g * 255), math.floor(b * 255))
+    local colorStr = string.format("rgb(%d,%d,%d)", math.floor(r * 255), math.floor(g * 255), math.floor(b * 255))
+    teamColorCache[teamID] = colorStr
+    return colorStr
 end
 
 local function SaveHoverMenuScrollPositions()
@@ -688,6 +767,7 @@ local function CreateTeamGroup(teamID)
         accent_color = teamColor,
         active_constructions = {},
         completed_constructions = {},
+        lost_constructions = {},
         total_count = 0,
         avg_progress = 0,
         total_progress = 0
@@ -702,9 +782,9 @@ function UpdateRMLuiData()
     dm_handle.collapsed = collapsed
     dm_handle.collapse_symbol = collapsed and "+" or "−"
 
-    local activeConstructions, completedConstructions = GetCurrentConstructions()
+    local activeConstructions = GetCurrentConstructions()
 
-    local commanders = GetCommanderInfo()
+    UpdateCommanderRecords()
 
     local categoryCounts = {
         economy = 0,
@@ -753,11 +833,6 @@ function UpdateRMLuiData()
             local iconData = iconTypes and iconTypes[iconTypeName]
             local iconPath = iconData and iconData.bitmap or ""
             local progressPercent = math.floor(data.buildProgress * 100)
-            local progressSquares = {}
-            local filledSquares = math.floor(progressPercent / 10)
-            for i = 1, filledSquares do
-                table.insert(progressSquares, {is_filled = true})
-            end
 
             local constructionData = {
                 unit_id = data.unitID or 0,
@@ -765,7 +840,7 @@ function UpdateRMLuiData()
                 unit_def_id = data.unitDefID or 0,
                 icon_path = iconPath or "",
                 progress_percent = progressPercent or 0,
-                progress_squares = progressSquares or {},
+                progress_squares = PROGRESS_SQUARES_CACHE[math.floor(progressPercent / 10)],
                 is_completed = false
             }
 
@@ -778,43 +853,61 @@ function UpdateRMLuiData()
         end
     end
 
-    for _, data in ipairs(completedConstructions) do
-        if not teamGroups[data.team] then
-            teamGroups[data.team] = CreateTeamGroup(data.team)
+    for teamID, records in pairs(completedRecordsByTeam) do
+        if not teamGroups[teamID] then
+            teamGroups[teamID] = CreateTeamGroup(teamID)
         end
 
-        local unitDef = UnitDefs[data.unitDefID]
-        local unitName = GetUnitDisplayName(data.unitDefID)
-        local completionTime = completedConstructionsHistory[data.unitID] or 0
+        for _, record in pairs(records) do
+            table.insert(teamGroups[teamID].completed_constructions, record)
+        end
+    end
 
-        table.insert(teamGroups[data.team].completed_constructions, {
-            unit_id = data.unitID or 0,
-            unit_name = unitName or "Unknown",
-            unit_def_id = data.unitDefID or 0,
-            completion_time = completionTime or 0
-        })
+    for teamID, records in pairs(lostRecordsByTeam) do
+        if not teamGroups[teamID] then
+            teamGroups[teamID] = CreateTeamGroup(teamID)
+        end
+
+        for _, record in pairs(records) do
+            table.insert(teamGroups[teamID].lost_constructions, record)
+        end
+    end
+
+    -- Ensure a group exists for teams tracked only by their commander.
+    for teamID in pairs(commanderRecordByTeam) do
+        if not teamGroups[teamID] then
+            teamGroups[teamID] = CreateTeamGroup(teamID)
+        end
     end
 
     for teamID, teamData in pairs(teamGroups) do
         local activeCount = #teamData.active_constructions
         local completedCount = #teamData.completed_constructions
+        local lostCount = #teamData.lost_constructions
 
         teamData.total_count = activeCount
         teamData.completed_count = completedCount
+        teamData.lost_count = lostCount
         teamData.has_active = activeCount > 0
         teamData.has_completed = completedCount > 0
+        teamData.has_lost = lostCount > 0
 
-        local commanderInfo = commanders[teamID]
+        local commanderInfo = commanderRecordByTeam[teamID]
         if commanderInfo then
             teamData.has_commander = true
-            teamData.commander_id = commanderInfo.unitID
-            teamData.commander_def_id = commanderInfo.unitDefID
-            teamData.commander_health = commanderInfo.health
+            teamData.commander_id = commanderInfo.unit_id
+            teamData.commander_def_id = commanderInfo.unit_def_id
+            teamData.commander_health = commanderInfo.health_percent
+            teamData.commander_is_dead = commanderInfo.is_dead
+            teamData.commander_pos_x = commanderInfo.pos_x or 0
+            teamData.commander_pos_y = commanderInfo.pos_y or 0
+            teamData.commander_pos_z = commanderInfo.pos_z or 0
         else
             teamData.has_commander = false
             teamData.commander_id = 0
             teamData.commander_def_id = 0
             teamData.commander_health = 0
+            teamData.commander_is_dead = false
         end
 
         if activeCount > 0 then
@@ -825,11 +918,7 @@ function UpdateRMLuiData()
             teamData.avg_progress_percent = 0
         end
 
-        teamData.avg_progress_squares = {}
-        local filledSquares = math.floor(teamData.avg_progress_percent / 10)
-        for i = 1, filledSquares do
-            table.insert(teamData.avg_progress_squares, {is_filled = true})
-        end
+        teamData.avg_progress_squares = PROGRESS_SQUARES_CACHE[math.floor(teamData.avg_progress_percent / 10)]
 
         local iconMap = {}
         for _, construction in ipairs(teamData.active_constructions) do
@@ -865,6 +954,10 @@ function UpdateRMLuiData()
             return a.completion_time > b.completion_time
         end)
 
+        table.sort(teamData.lost_constructions, function(a, b)
+            return a.death_time > b.death_time
+        end)
+
         local uniqueCompletedMap = {}
         for _, completed in ipairs(teamData.completed_constructions) do
             local key = completed.unit_def_id or 0
@@ -891,7 +984,7 @@ function UpdateRMLuiData()
 
     local teamsArray = {}
     for teamID, teamData in pairs(teamGroups) do
-        if teamData.has_active or teamData.has_completed then
+        if teamData.has_active or teamData.has_completed or teamData.has_lost or teamData.has_commander then
             table.insert(teamsArray, teamData)
         end
     end
@@ -906,6 +999,8 @@ function UpdateRMLuiData()
     RestoreHoverMenuScrollPositions()
 end
 
+-- These callins only update bookkeeping now; widget:GameFrame's periodic counter
+-- is the sole rebuild trigger.
 function widget:PlayerChanged(playerID)
     local spec, fullV = spGetSpectatingState()
     isSpectator = spec
@@ -913,8 +1008,6 @@ function widget:PlayerChanged(playerID)
     myTeamID = spGetMyTeamID()
 
     RebuildTrackingTables()
-
-    dataDirty = true
 end
 
 function widget:UnitCreated(unitID, unitDefID, unitTeam, builderID)
@@ -928,7 +1021,6 @@ function widget:UnitCreated(unitID, unitDefID, unitTeam, builderID)
                 team = unitTeam,
                 buildProgress = 0
             }
-            dataDirty = true
         end
     end
 
@@ -938,70 +1030,90 @@ function widget:UnitCreated(unitID, unitDefID, unitTeam, builderID)
                 unitID = unitID,
                 unitDefID = unitDefID
             }
-            dataDirty = true
         end
     end
 end
 
-function widget:UnitFinished(unitID, unitDefID, unitTeam)
-    if trackedConstructions[unitID] then
-        dataDirty = true
-    end
-end
-
 function widget:UnitDestroyed(unitID, unitDefID, unitTeam)
-    if trackedConstructions[unitID] then
+    local x, y, z
+    local wasTracked = false
+
+    local activeData = trackedConstructions[unitID]
+    if activeData then
         trackedConstructions[unitID] = nil
-        dataDirty = true
+        wasTracked = true
+        x, y, z = activeData.x, activeData.y, activeData.z
     end
 
     if trackedCommanders[unitTeam] and trackedCommanders[unitTeam].unitID == unitID then
         trackedCommanders[unitTeam] = nil
-        dataDirty = true
+        if commanderRecordByTeam[unitTeam] then
+            commanderRecordByTeam[unitTeam].is_dead = true
+        end
     end
 
     if completedConstructionsHistory[unitID] then
         completedConstructionsHistory[unitID] = nil
+        wasTracked = true
+
+        local defsByTeam = completedByTeamAndDef[unitTeam]
+        if defsByTeam then
+            local list = defsByTeam[unitDefID]
+            if list then
+                for i, id in ipairs(list) do
+                    if id == unitID then table.remove(list, i) break end
+                end
+            end
+        end
+
+        local completedRecord = completedRecordsByTeam[unitTeam] and completedRecordsByTeam[unitTeam][unitID]
+        if completedRecord then
+            x, y, z = completedRecord.pos_x, completedRecord.pos_y, completedRecord.pos_z
+            completedRecordsByTeam[unitTeam][unitID] = nil
+        end
+    end
+
+    if wasTracked then
+        -- Fallback for a unit dying before its position was ever polled.
+        if not x then
+            x, y, z = spGetUnitPosition(unitID)
+        end
+
+        if not lostRecordsByTeam[unitTeam] then lostRecordsByTeam[unitTeam] = {} end
+        lostRecordsByTeam[unitTeam][unitID] = {
+            unit_id = unitID,
+            unit_name = GetUnitDisplayName(unitDefID),
+            unit_def_id = unitDefID,
+            death_time = Spring.GetGameSeconds(),
+            pos_x = x or 0,
+            pos_y = y or 0,
+            pos_z = z or 0
+        }
     end
 
     if selectedUnitsToHighlight[unitID] then
         selectedUnitsToHighlight[unitID] = nil
     end
-
-    dataDirty = true
 end
 
 function widget:GameFrame()
-    if dataDirty then
-        UpdateRMLuiData()
-        dataDirty = false
-    end
-
-    if next(selectedUnitsToHighlight) ~= nil then
-        local currentSelection = Spring.GetSelectedUnits()
-        local selectionSet = {}
-        for _, unitID in ipairs(currentSelection) do
-            selectionSet[unitID] = true
-        end
-
-        local stillSelected = false
-        for unitID in pairs(selectedUnitsToHighlight) do
-            if selectionSet[unitID] then
-                stillSelected = true
-                break
-            end
-        end
-
-        if not stillSelected then
-            selectedUnitsToHighlight = {}
-        end
-    end
-
     frameCounter = frameCounter + 1
     if frameCounter >= UPDATE_FREQUENCY then
         frameCounter = 0
-        dataDirty = true
+        UpdateRMLuiData()
     end
+end
+
+function widget:SelectionChanged(selectedUnits)
+    if next(selectedUnitsToHighlight) == nil then return end
+    local selectionSet = {}
+    for _, unitID in ipairs(selectedUnits) do
+        selectionSet[unitID] = true
+    end
+    for unitID in pairs(selectedUnitsToHighlight) do
+        if selectionSet[unitID] then return end
+    end
+    selectedUnitsToHighlight = {}
 end
 
 function widget:DrawScreen()
@@ -1115,6 +1227,10 @@ function widget:Shutdown()
 
     widget.rmlContext = nil
     completedConstructionsHistory = {}
+    completedByTeamAndDef = {}
+    completedRecordsByTeam = {}
+    teamColorCache = {}
+    teamNameCache = {}
 
     Spring.Echo(WIDGET_NAME .. ": Shutdown complete")
 end

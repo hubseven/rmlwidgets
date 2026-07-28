@@ -67,14 +67,16 @@
                         <!-- Header -->
                         <div class="hover-menu-header" data-style-border-left-color="team.accent_color">
                             <span class="hover-menu-team-name">{{team.name}}</span>
-                            <!-- Commander Info -->
-                            <div class="commander-info" data-if="team.has_commander" onclick="widget:SelectConstruction(event)">
-                                <span class="unit-id" style="display: none;">{{team.commander_id}}</span>
-                                <span class="is-completed" style="display: none;">false</span>
+                            <!-- Commander Info (stays visible, marked dead, after the commander dies) -->
+                            <div class="commander-info" data-if="team.has_commander" data-class-dead="team.commander_is_dead" onclick="widget:SelectConstruction(event)"
+                                 data-attr-data-unit-id="team.commander_id" data-is-completed="false"
+                                 data-attr-data-is-dead="team.commander_is_dead"
+                                 data-attr-data-pos-x="team.commander_pos_x" data-attr-data-pos-y="team.commander_pos_y" data-attr-data-pos-z="team.commander_pos_z">
                                 <texture class="commander-icon" data-attr-src="'#' + team.commander_def_id"/>
-                                <div class="commander-health-bar">
+                                <div class="commander-health-bar" data-if="!team.commander_is_dead">
                                     <div class="commander-health-fill" data-attr-style="'width: ' + (team.commander_health * 100) + '%'"></div>
                                 </div>
+                                <span class="commander-dead-label" data-if="team.commander_is_dead">DEAD</span>
                             </div>
                         </div>
                         <!-- Scrollable Content -->
@@ -82,9 +84,8 @@
                             <!-- Active Constructions Section -->
                             <div class="hover-menu-section" data-if="team.has_active">
                                 <div class="hover-menu-section-title">Active</div>
-                                <div data-for="construction : team.active_constructions" class="construction-detail" onclick="widget:SelectConstruction(event)">
-                                    <span class="unit-id" style="display: none;">{{construction.unit_id}}</span>
-                                    <span class="is-completed" style="display: none;">{{construction.is_completed}}</span>
+                                <div data-for="construction : team.active_constructions" class="construction-detail" onclick="widget:SelectConstruction(event)"
+                                     data-attr-data-unit-id="construction.unit_id" data-attr-data-is-completed="construction.is_completed">
                                     <texture class="detail-buildpic" data-attr-src="'#' + construction.unit_def_id"/>
                                     <div class="detail-info">
                                         <span class="detail-unit-name">{{construction.unit_name}}</span>
@@ -111,16 +112,29 @@
                                     <span class="completed-count">{{team.completed_count}}</span>
                                 </div>
                                 <!-- Unique completed constructions -->
-                                <div data-for="construction : team.unique_completed" class="construction-detail completed" onclick="widget:SelectConstruction(event)">
-                                    <span class="unit-def-id" style="display: none;">{{construction.unit_def_id}}</span>
-                                    <span class="team-id" style="display: none;">{{team.id}}</span>
-                                    <span class="is-completed" style="display: none;">true</span>
+                                <div data-for="construction : team.unique_completed" class="construction-detail completed" onclick="widget:SelectConstruction(event)"
+                                     data-attr-data-unit-def-id="construction.unit_def_id" data-attr-data-team-id="team.id" data-is-completed="true">
                                     <texture class="detail-buildpic" data-attr-src="'#' + construction.unit_def_id"/>
                                     <div class="detail-info">
                                         <span class="detail-unit-name">{{construction.unit_name}}</span>
                                         <div class="detail-progress">
                                             <span class="completed-type-count" data-if="construction.count > 1">×{{construction.count}}</span>
                                         </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Lost Section -->
+                            <div class="hover-menu-section" data-if="team.has_lost">
+                                <div class="hover-menu-section-header">
+                                    <div class="hover-menu-section-title">Lost</div>
+                                    <span class="completed-count">{{team.lost_count}}</span>
+                                </div>
+                                <div data-for="construction : team.lost_constructions" class="construction-detail lost" onclick="widget:FindDeathLocation(event)"
+                                     data-attr-data-pos-x="construction.pos_x" data-attr-data-pos-y="construction.pos_y" data-attr-data-pos-z="construction.pos_z">
+                                    <texture class="detail-buildpic" data-attr-src="'#' + construction.unit_def_id"/>
+                                    <div class="detail-info">
+                                        <span class="detail-unit-name">{{construction.unit_name}}</span>
                                     </div>
                                 </div>
                             </div>

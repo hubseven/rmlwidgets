@@ -337,6 +337,17 @@ body, div {
     transition: width 0.3s;
 }
 
+.commander-info.dead {
+    opacity: 0.6;
+}
+
+.commander-dead-label {
+    color: #FF6666;
+    font-size: 10dp;
+    font-weight: bold;
+    text-transform: uppercase;
+}
+
 /* Hover Menu Content (scrollable) */
 .hover-menu-content {
     border-left-width: 3dp;
@@ -448,6 +459,21 @@ body, div {
     font-size: 10dp;
     font-weight: bold;
     margin-left: 4dp;
+}
+
+/* Lost Construction Styling */
+.construction-detail.lost {
+    opacity: 0.5;
+    background-color: #150F0F;
+}
+
+.construction-detail.lost:hover {
+    opacity: 0.75;
+    background-color: #1F1414;
+}
+
+.construction-detail.lost .detail-unit-name {
+    color: #CC8899;
 }
 
 .title-bar:hover {
