@@ -587,13 +587,13 @@ body, div {
 }
 
 .manage-icon {
-    width: 14dp;
-    height: 14dp;
-    opacity: 0.75;
+    width: 20dp;
+    height: 20dp;
+    opacity: 0.85;
 }
 
 .manage-button:hover .manage-icon {
-    opacity: 0.9;
+    opacity: 1;
 }
 
 .manage-button:active .manage-icon {
