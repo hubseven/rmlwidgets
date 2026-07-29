@@ -121,6 +121,7 @@ local lastUIHiddenState = nil
 local completedConstructionsHistory = {}
 local trackedConstructions = {}
 local trackedCommanders = {}
+local trackCommanders = true
 
 local teamColorCache = {}
 local teamNameCache = {}
@@ -184,6 +185,15 @@ end
 
 local function SaveCollapsedState()
     Spring.SetConfigString("StrategicConstructionTracker_Collapsed", tostring(collapsed))
+end
+
+local function LoadTrackCommandersSetting()
+    local configString = Spring.GetConfigString("StrategicConstructionTracker_TrackCommanders", "true")
+    trackCommanders = (configString ~= "false")
+end
+
+local function SaveTrackCommandersSetting()
+    Spring.SetConfigString("StrategicConstructionTracker_TrackCommanders", tostring(trackCommanders))
 end
 
 local function LoadCategoryFilters()
@@ -253,7 +263,7 @@ local function InitializeTrackingTables()
                     }
                 end
 
-                if IsCommander(unitDefID) then
+                if trackCommanders and IsCommander(unitDefID) then
                     trackedCommanders[unitTeam] = {
                         unitID = unitID,
                         unitDefID = unitDefID
@@ -306,6 +316,31 @@ local function SyncTrackedConstructionsWithStore()
     end
 end
 
+-- Re-syncs commander tracking with the trackCommanders setting, without touching
+-- construction tracking or completed-construction history.
+local function SyncCommanderTrackingWithSetting()
+    if not trackCommanders then
+        trackedCommanders = {}
+        commanderRecordByTeam = {}
+        return
+    end
+
+    trackedCommanders = {}
+    local allUnits = spGetAllUnits()
+    for _, unitID in ipairs(allUnits) do
+        local unitDefID = spGetUnitDefID(unitID)
+        if unitDefID and IsCommander(unitDefID) then
+            local unitTeam = spGetUnitTeam(unitID)
+            if ShouldTrackUnit(unitID, unitTeam) then
+                trackedCommanders[unitTeam] = {
+                    unitID = unitID,
+                    unitDefID = unitDefID
+                }
+            end
+        end
+    end
+end
+
 function widget:Initialize()
     Spring.Echo(WIDGET_NAME .. ": Initializing widget...")
 
@@ -321,6 +356,7 @@ function widget:Initialize()
     LoadPosition()
     LoadCollapsedState()
     LoadCategoryFilters()
+    LoadTrackCommandersSetting()
 
     myTeamID = Spring.GetMyTeamID()
     local spec, fullV = Spring.GetSpectatingState()
@@ -348,7 +384,8 @@ function widget:Initialize()
         unit_search_has_results = false,
         tracked_units = initialTrackedUnits,
         tracked_units_count = #initialTrackedUnits,
-        presets = TrackedUnitsStore.BuildPresetsArray()
+        presets = TrackedUnitsStore.BuildPresetsArray(),
+        track_commanders = trackCommanders
     }
 
     dm_handle = widget.rmlContext:OpenDataModel(MODEL_NAME, initialModel)
@@ -502,6 +539,15 @@ function widget:ToggleManagePanel(event)
         dm_handle.unit_search_query = ""
         SetSearchResultsModel({})
     end
+    return true
+end
+
+function widget:ToggleTrackCommanders(event)
+    trackCommanders = not trackCommanders
+    dm_handle.track_commanders = trackCommanders
+    SaveTrackCommandersSetting()
+    SyncCommanderTrackingWithSetting()
+    UpdateRMLuiData()
     return true
 end
 
@@ -1009,9 +1055,12 @@ function UpdateRMLuiData()
         end)
     end
 
+    -- A team's commander is only ever shown alongside its own tracked construction
+    -- activity (see teamData.has_commander below) - a commander alone should never
+    -- pull an otherwise-idle team into the list.
     local teamsArray = {}
     for teamID, teamData in pairs(teamGroups) do
-        if teamData.has_active or teamData.has_completed or teamData.has_commander then
+        if teamData.has_active or teamData.has_completed then
             table.insert(teamsArray, teamData)
         end
     end
@@ -1049,7 +1098,7 @@ function widget:UnitCreated(unitID, unitDefID, unitTeam, builderID)
         end
     end
 
-    if IsCommander(unitDefID) then
+    if trackCommanders and IsCommander(unitDefID) then
         if ShouldTrackUnit(unitID, unitTeam) then
             trackedCommanders[unitTeam] = {
                 unitID = unitID,

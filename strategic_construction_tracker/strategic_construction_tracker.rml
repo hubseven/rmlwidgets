@@ -131,6 +131,18 @@
 
             <div class="manage-modal-body">
                 <div class="manage-section">
+                    <div class="manage-section-title">Options</div>
+                    <div class="preset-list">
+                        <div class="preset-row" data-class-enabled="track_commanders" onclick="widget:ToggleTrackCommanders(event)">
+                            <div class="preset-checkbox" data-class-checked="track_commanders">
+                                <span data-if="track_commanders">&#10003;</span>
+                            </div>
+                            <span class="preset-name">Track Commanders</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="manage-section">
                     <div class="manage-section-title">Presets</div>
                     <div class="preset-list">
                         <div data-for="preset : presets" class="preset-row" data-class-enabled="preset.enabled" data-attr-data-preset-name="preset.name" onclick="widget:TogglePresetClick(event)">
