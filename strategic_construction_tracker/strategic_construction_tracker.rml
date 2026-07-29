@@ -14,7 +14,7 @@
                     <span class="title-text">SCT</span>
                 </div>
                 <div class="manage-button" data-if="!collapsed" data-class-active="manage_open" onclick="widget:ToggleManagePanel(event)">
-                    <texture class="manage-icon" src="LuaUI/Images/groupicons/util.png"/>
+                    <texture class="manage-icon" src="icons/inverted/wrench.png"/>
                 </div>
                 <div class="collapse-button" onclick="widget:ToggleCollapsed(event)">
                     {{collapse_symbol}}

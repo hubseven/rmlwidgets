@@ -587,9 +587,9 @@ body, div {
 }
 
 .manage-icon {
-    width: 12dp;
-    height: 12dp;
-    opacity: 0.6;
+    width: 14dp;
+    height: 14dp;
+    opacity: 0.75;
 }
 
 .manage-button:hover .manage-icon {
