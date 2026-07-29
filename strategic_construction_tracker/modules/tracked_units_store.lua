@@ -7,57 +7,85 @@ local PRESETS_FILE = nil
 local ENABLED_PRESETS_FILE = nil
 local USER_ADDED_HEADER = "# === USER ADDED ==="
 
-local DEFAULT_TRACKED_UNITS = {
-    "armfus", "corfus", "legfus",
-    "armafus", "corafus", "legafus",
-    "armckfus", "armuwfus",
-    "armalab", "coralab", "legalab",
-    "armavp", "coravp", "legavp",
-    "armaap", "coraap", "legaap",
-    "armasy", "corasy", "legasy",
-    "armhalab", "corhalab", "leghalab",
-    "armsalab", "corsalab", "legsalab",
-    "armlrpc", "corlrpc", "leglrpc",
-    "armsilo", "corsilo", "legsilo",
-    "armshltx", "corshltx", "legshltx",
-    "armshltxuw", "corshltxuw", "legshltxuw",
-    "corgant",
-    "armbrtha", "corint", "legbrtha",
-    "armvulc", "corbuzz", "legvulc",
-    "armamd", "corfmd", "legamd",
-    "armanni", "cordoom", "leganni",
-    "cormabm",
-    "armthor", "corkrog", "legthor",
-    "armstar", "corshw", "legstar",
-    "armvang", "corjugg",
-    "armemp", "cortron", "legemp",
-    "legjamt",
-    "armmmkr", "cormmkr", "legmmkr",
-    "coruwmmm",
-    "armplat", "corplat", "legplat",
-    "armasp", "corasp", "legasp",
-    "leghive", "legaegis", "leganomaly",
-    "armgate", "corgate", "leggate",
-    "cortarg",
-    "armliche", "corcrw",
-    "armadtlas", "armhvytrans", "corvalk", "corhvytrans",
-    "armbanth", "corkarg", "armraz", "corsb",
+-- Default tracked units/presets are computed live from the engine's own UnitDefs
+-- (customParams.unitgroup/techlevel, isBuilding, metalCost, customParams.subfolder)
+-- instead of a hand-typed name list, so they always match whatever units actually
+-- exist in the loaded game/mod rather than guessed names that can drift out of sync
+-- (e.g. a hardcoded "legfus"/"corshltx"/"corkrog" that don't exist in a given ruleset).
+-- MIN_STRATEGIC_COST filters routine cheap defense (e.g. a T1 laser turret) out of
+-- the generic weapon/aa/util/naval buckets, which otherwise are large rosters of
+-- units too mundane to be worth a "strategic construction" callout.
+local MIN_STRATEGIC_COST = 1000
+
+local DEFAULT_PRESET_RULES = {
+    {name = "NUKES", match = function(cp, ud) return cp.unitgroup == "nuke" end},
+    {name = "ANTI-NUKE", match = function(cp, ud) return cp.unitgroup == "antinuke" end},
+    {name = "ENERGY", match = function(cp, ud) return ud.isBuilding and cp.unitgroup == "energy" end},
+    {name = "METAL", match = function(cp, ud) return ud.isBuilding and cp.unitgroup == "metal" end},
+    {name = "T2 LABS", match = function(cp, ud) return ud.isBuilding and cp.unitgroup == "buildert2" end},
+    {name = "T3 LABS", match = function(cp, ud) return ud.isBuilding and cp.unitgroup == "buildert3" end},
+    {name = "EXPERIMENTALS", match = function(cp, ud)
+        return cp.techlevel == "3" and not ud.isBuilding and (cp.unitgroup == "weapon" or cp.unitgroup == "emp")
+    end},
+    {name = "DEFENSE", match = function(cp, ud)
+        if not ud.isBuilding then return false end
+        return cp.unitgroup == "emp" or (cp.unitgroup == "weapon" and (ud.metalCost or 0) >= MIN_STRATEGIC_COST)
+    end},
+    {name = "AA", match = function(cp, ud)
+        return ud.isBuilding and cp.unitgroup == "aa" and (ud.metalCost or 0) >= MIN_STRATEGIC_COST
+    end},
+    {name = "GATES", match = function(cp, ud)
+        return ud.isBuilding and cp.unitgroup == "util" and (ud.metalCost or 0) >= MIN_STRATEGIC_COST
+    end},
+    {name = "NAVAL", match = function(cp, ud)
+        if not ud.isBuilding or (ud.metalCost or 0) < MIN_STRATEGIC_COST then return false end
+        local subfolder = cp.subfolder
+        return subfolder ~= nil and subfolder:lower():find("sea", 1, true) ~= nil
+    end},
 }
 
-local DEFAULT_PRESETS = {
-    {name = "NUKES", units = {"armsilo", "corsilo", "legsilo", "armamd", "corfmd", "legamd", "cormabm", "armliche", "corcrw"}},
-    {name = "FUSION", units = {"armfus", "corfus", "legfus", "armafus", "corafus", "legafus", "armckfus", "armuwfus"}},
-    {name = "T2 LABS", units = {"armalab", "coralab", "legalab", "armavp", "coravp", "legavp", "armaap", "coraap", "legaap", "armasy", "corasy", "legasy", "armhalab", "corhalab", "leghalab", "armsalab", "corsalab", "legsalab"}},
-    {name = "ARTILLERY", units = {"armlrpc", "corlrpc", "leglrpc", "armbrtha", "corint", "legbrtha", "armvulc", "corbuzz", "legvulc"}},
-    {name = "EXPERIMENTALS", units = {"armshltx", "corshltx", "legshltx", "armshltxuw", "corshltxuw", "legshltxuw", "corgant", "armthor", "corkrog", "legthor", "armstar", "corshw", "legstar", "armvang", "corjugg"}},
-    {name = "DEFENSE", units = {"armanni", "cordoom", "leganni", "armemp", "cortron", "legemp", "legjamt", "cortarg"}},
-    {name = "ENERGY", units = {"armmmkr", "cormmkr", "legmmkr", "coruwmmm"}},
-    {name = "NAVAL", units = {"armplat", "corplat", "legplat", "armasp", "corasp", "legasp"}},
-    {name = "LEGION SPECIAL", units = {"leghive", "legaegis", "leganomaly"}},
-    {name = "GATES", units = {"armgate", "corgate", "leggate"}},
-    {name = "TRANSPORTS", units = {"armadtlas", "armhvytrans", "corvalk", "corhvytrans"}},
-    {name = "MISC", units = {"armbanth", "corkarg", "armraz", "corsb"}},
-}
+local function BuildEngineDefaultPresets()
+    local units = {}
+    for _, rule in ipairs(DEFAULT_PRESET_RULES) do
+        units[rule.name] = {}
+    end
+
+    for _, unitDef in pairs(UnitDefs) do
+        if unitDef.name then
+            local customParams = unitDef.customParams or {}
+            for _, rule in ipairs(DEFAULT_PRESET_RULES) do
+                if rule.match(customParams, unitDef) then
+                    table.insert(units[rule.name], unitDef.name)
+                end
+            end
+        end
+    end
+
+    local presets = {}
+    for _, rule in ipairs(DEFAULT_PRESET_RULES) do
+        local list = units[rule.name]
+        if #list > 0 then
+            table.sort(list)
+            table.insert(presets, {name = rule.name, units = list})
+        end
+    end
+    return presets
+end
+
+local function BuildEngineDefaultTrackedUnits(presets)
+    local seen = {}
+    local list = {}
+    for _, preset in ipairs(presets) do
+        for _, unitName in ipairs(preset.units) do
+            if not seen[unitName] then
+                seen[unitName] = true
+                table.insert(list, unitName)
+            end
+        end
+    end
+    table.sort(list)
+    return list
+end
 
 local TRACKED_BUILDINGS_LIST = {}
 local TRACKED_BUILDINGS = {}
@@ -86,11 +114,8 @@ end
 local function LoadTrackedUnitsFromFile()
     local file = io.open(TRACKED_UNITS_FILE, "r")
     if not file then
-        Spring.Echo(WIDGET_NAME .. ": tracked_units.txt not found, seeding default list")
-        TRACKED_BUILDINGS_LIST = {}
-        for _, unitName in ipairs(DEFAULT_TRACKED_UNITS) do
-            table.insert(TRACKED_BUILDINGS_LIST, unitName)
-        end
+        Spring.Echo(WIDGET_NAME .. ": tracked_units.txt not found, seeding default list from engine unit data")
+        TRACKED_BUILDINGS_LIST = BuildEngineDefaultTrackedUnits(BuildEngineDefaultPresets())
         RebuildTrackedSet()
         WriteDefaultTrackedUnitsFile()
         return
@@ -106,10 +131,8 @@ local function LoadTrackedUnitsFromFile()
     file:close()
 
     if #TRACKED_BUILDINGS_LIST == 0 then
-        Spring.Echo(WIDGET_NAME .. ": tracked_units.txt had no entries, using default list")
-        for _, unitName in ipairs(DEFAULT_TRACKED_UNITS) do
-            table.insert(TRACKED_BUILDINGS_LIST, unitName)
-        end
+        Spring.Echo(WIDGET_NAME .. ": tracked_units.txt had no entries, using default list from engine unit data")
+        TRACKED_BUILDINGS_LIST = BuildEngineDefaultTrackedUnits(BuildEngineDefaultPresets())
     end
 
     RebuildTrackedSet()
@@ -199,21 +222,14 @@ local PRESETS_LIST = {}
 local enabledPresets = {}
 
 local function SeedDefaultPresets()
-    PRESETS_LIST = {}
-    for _, preset in ipairs(DEFAULT_PRESETS) do
-        local units = {}
-        for _, unitName in ipairs(preset.units) do
-            table.insert(units, unitName)
-        end
-        table.insert(PRESETS_LIST, {name = preset.name, units = units})
-    end
+    PRESETS_LIST = BuildEngineDefaultPresets()
 end
 
 local function LoadPresets()
     PRESETS_LIST = {}
     local file = io.open(PRESETS_FILE, "r")
     if not file then
-        Spring.Echo(WIDGET_NAME .. ": presets.txt not found, seeding default presets")
+        Spring.Echo(WIDGET_NAME .. ": presets.txt not found, seeding default presets from engine unit data")
         SeedDefaultPresets()
         return
     end
@@ -438,10 +454,8 @@ function Store.ClearAll()
 end
 
 function Store.ResetToDefaults()
-    TRACKED_BUILDINGS_LIST = {}
-    for _, unitName in ipairs(DEFAULT_TRACKED_UNITS) do
-        table.insert(TRACKED_BUILDINGS_LIST, unitName)
-    end
+    PRESETS_LIST = BuildEngineDefaultPresets()
+    TRACKED_BUILDINGS_LIST = BuildEngineDefaultTrackedUnits(PRESETS_LIST)
     RebuildTrackedSet()
     OverwriteTrackedUnitsFile(TRACKED_BUILDINGS_LIST)
 
