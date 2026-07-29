@@ -308,6 +308,11 @@ local function GetDisplayNameForUnitName(unitName)
     return GetUnitDisplayName(unitDef.id)
 end
 
+local function GetUnitDefIDForUnitName(unitName)
+    local unitDef = UnitDefNames[unitName]
+    return unitDef and unitDef.id or 0
+end
+
 local MAX_SEARCH_RESULTS = 20
 
 local UNIT_SEARCH_INDEX = {}
@@ -318,6 +323,7 @@ local function BuildUnitSearchIndex()
         if unitDef.name then
             local displayName = GetUnitDisplayName(unitDefID)
             table.insert(UNIT_SEARCH_INDEX, {
+                id = unitDefID,
                 name = unitDef.name,
                 lowerName = unitDef.name:lower(),
                 displayName = displayName,
@@ -451,7 +457,8 @@ function Store.BuildTrackedUnitsArray()
     for _, unitName in ipairs(TRACKED_BUILDINGS_LIST) do
         table.insert(result, {
             name = unitName,
-            display_name = GetDisplayNameForUnitName(unitName)
+            display_name = GetDisplayNameForUnitName(unitName),
+            unit_def_id = GetUnitDefIDForUnitName(unitName)
         })
     end
     return result
@@ -478,7 +485,7 @@ function Store.SearchUnitDefs(query)
     for _, entry in ipairs(UNIT_SEARCH_INDEX) do
         if not TRACKED_BUILDINGS[entry.name] then
             if entry.lowerName:find(lowerQuery, 1, true) or entry.lowerDisplayName:find(lowerQuery, 1, true) then
-                table.insert(results, {name = entry.name, display_name = entry.displayName})
+                table.insert(results, {name = entry.name, display_name = entry.displayName, unit_def_id = entry.id})
                 if #results >= MAX_SEARCH_RESULTS then
                     break
                 end

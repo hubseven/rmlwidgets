@@ -10,11 +10,11 @@
         <div class="title-bar" id="title-bar">
             <handle move_target="strategic-panel">
                 <div class="title-content">
-                    <texture class="title-icon" src="icons/worker.png"/>
+                    <texture class="title-icon" src="LuaUI/Images/groupicons/builder.png"/>
                     <span class="title-text">SCT</span>
                 </div>
                 <div class="manage-button" data-if="!collapsed" data-class-active="manage_open" onclick="widget:ToggleManagePanel(event)">
-                    ⚙
+                    <texture class="manage-icon" src="LuaUI/Images/groupicons/util.png"/>
                 </div>
                 <div class="collapse-button" onclick="widget:ToggleCollapsed(event)">
                     {{collapse_symbol}}
@@ -147,8 +147,11 @@
                     <input type="text" class="unit-search-input" placeholder="Search units to add..." onchange="widget:OnUnitSearchChange(event)" onkeyup="widget:OnUnitSearchChange(event)"/>
                     <div class="unit-search-results" data-if="unit_search_has_results">
                         <div data-for="result : unit_search_results" class="unit-search-result" data-attr-data-unit-name="result.name" onclick="widget:AddTrackedUnitFromSearch(event)">
-                            <span class="unit-search-result-display-name">{{result.display_name}}</span>
-                            <span class="unit-search-result-internal-name">{{result.name}}</span>
+                            <texture class="unit-search-result-icon" data-attr-src="'#' + result.unit_def_id"/>
+                            <div class="unit-search-result-info">
+                                <span class="unit-search-result-display-name">{{result.display_name}}</span>
+                                <span class="unit-search-result-internal-name">{{result.name}}</span>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -160,6 +163,7 @@
                     </div>
                     <div class="tracked-units-list">
                         <div data-for="unit : tracked_units" class="tracked-unit-row">
+                            <texture class="tracked-unit-icon" data-attr-src="'#' + unit.unit_def_id"/>
                             <span class="tracked-unit-name">{{unit.display_name}}</span>
                             <div class="remove-unit-btn" data-attr-data-unit-name="unit.name" onclick="widget:RemoveTrackedUnitClick(event)">×</div>
                         </div>

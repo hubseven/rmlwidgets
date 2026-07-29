@@ -225,8 +225,8 @@
 
 .unit-search-result {
     display: flex;
-    justify-content: space-between;
     align-items: center;
+    gap: 6dp;
     padding: 4dp 6dp;
     cursor: pointer;
     background-color: #0F1419;
@@ -234,6 +234,20 @@
 
 .unit-search-result:hover {
     background-color: #151B22;
+}
+
+.unit-search-result-icon {
+    width: 20dp;
+    height: 20dp;
+    flex-shrink: 0;
+}
+
+.unit-search-result-info {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    justify-content: space-between;
+    align-items: center;
 }
 
 .unit-search-result-display-name {
@@ -300,6 +314,13 @@
 
 .tracked-unit-row:last-child {
     margin-bottom: 0;
+}
+
+.tracked-unit-icon {
+    width: 18dp;
+    height: 18dp;
+    flex-shrink: 0;
+    margin-right: 6dp;
 }
 
 .tracked-unit-name {

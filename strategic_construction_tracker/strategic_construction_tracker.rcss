@@ -582,20 +582,24 @@ body, div {
 }
 
 .manage-button {
-    color: #8099B3CC;
-    font-size: 12dp;
     cursor: pointer;
     padding: 2dp 4dp;
 }
 
-.manage-button:hover {
-    color: #CCE6FF;
+.manage-icon {
+    width: 12dp;
+    height: 12dp;
+    opacity: 0.6;
 }
 
-.manage-button:active {
-    color: #FFFFFF;
+.manage-button:hover .manage-icon {
+    opacity: 0.9;
 }
 
-.manage-button.active {
-    color: #4A90E2;
+.manage-button:active .manage-icon {
+    opacity: 1;
+}
+
+.manage-button.active .manage-icon {
+    opacity: 1;
 }
