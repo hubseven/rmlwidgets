@@ -274,6 +274,38 @@ local function RebuildTrackingTables()
     InitializeTrackingTables()
 end
 
+-- Re-syncs trackedConstructions with the tracked-units store without touching
+-- completed-construction history or commander records, so editing the tracked
+-- list mid-game doesn't wipe stats already shown for other teams.
+local function SyncTrackedConstructionsWithStore()
+    for unitID, data in pairs(trackedConstructions) do
+        local unitDef = UnitDefs[data.unitDefID]
+        if not unitDef or not TrackedUnitsStore.IsTracked(unitDef.name) then
+            trackedConstructions[unitID] = nil
+        end
+    end
+
+    local allUnits = spGetAllUnits()
+    for _, unitID in ipairs(allUnits) do
+        if not trackedConstructions[unitID] then
+            local unitDefID = spGetUnitDefID(unitID)
+            if unitDefID then
+                local unitDef = UnitDefs[unitDefID]
+                local unitTeam = spGetUnitTeam(unitID)
+
+                if unitDef and TrackedUnitsStore.IsTracked(unitDef.name) and ShouldTrackUnit(unitID, unitTeam) then
+                    trackedConstructions[unitID] = {
+                        unitID = unitID,
+                        unitDefID = unitDefID,
+                        team = unitTeam,
+                        buildProgress = 0
+                    }
+                end
+            end
+        end
+    end
+end
+
 function widget:Initialize()
     Spring.Echo(WIDGET_NAME .. ": Initializing widget...")
 
@@ -500,7 +532,7 @@ function widget:AddTrackedUnitFromSearch(event)
     end
 
     TrackedUnitsStore.AddUnit(unitName)
-    RebuildTrackingTables()
+    SyncTrackedConstructionsWithStore()
     dm_handle.unit_search_query = ""
     SetSearchResultsModel({})
     SetTrackedUnitsModel(TrackedUnitsStore.BuildTrackedUnitsArray())
@@ -519,7 +551,7 @@ function widget:RemoveTrackedUnitClick(event)
     end
 
     TrackedUnitsStore.RemoveUnit(unitName)
-    RebuildTrackingTables()
+    SyncTrackedConstructionsWithStore()
     SetTrackedUnitsModel(TrackedUnitsStore.BuildTrackedUnitsArray())
     return true
 end
@@ -536,7 +568,7 @@ function widget:TogglePresetClick(event)
     end
 
     TrackedUnitsStore.TogglePreset(presetName)
-    RebuildTrackingTables()
+    SyncTrackedConstructionsWithStore()
     SetTrackedUnitsModel(TrackedUnitsStore.BuildTrackedUnitsArray())
     dm_handle.presets = TrackedUnitsStore.BuildPresetsArray()
     return true
@@ -544,7 +576,7 @@ end
 
 function widget:ClearAllTrackedUnitsClick(event)
     TrackedUnitsStore.ClearAll()
-    RebuildTrackingTables()
+    SyncTrackedConstructionsWithStore()
     SetTrackedUnitsModel(TrackedUnitsStore.BuildTrackedUnitsArray())
     dm_handle.presets = TrackedUnitsStore.BuildPresetsArray()
     return true
@@ -552,7 +584,7 @@ end
 
 function widget:ResetToDefaultsClick(event)
     TrackedUnitsStore.ResetToDefaults()
-    RebuildTrackingTables()
+    SyncTrackedConstructionsWithStore()
     SetTrackedUnitsModel(TrackedUnitsStore.BuildTrackedUnitsArray())
     dm_handle.presets = TrackedUnitsStore.BuildPresetsArray()
     return true
