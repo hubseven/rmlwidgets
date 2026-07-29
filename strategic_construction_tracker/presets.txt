@@ -1,0 +1,116 @@
+# Strategic Construction Tracker preset groups. Each "# === NAME ===" line starts a named preset (do not remove these headers - the widget parses them); units listed below a header belong to that preset.
+
+# === NUKES ===
+armsilo
+corsilo
+legsilo
+armamd
+corfmd
+legamd
+cormabm
+armliche
+corcrw
+
+# === FUSION ===
+armfus
+corfus
+legfus
+armafus
+corafus
+legafus
+armckfus
+armuwfus
+
+# === T2 LABS ===
+armalab
+coralab
+legalab
+armavp
+coravp
+legavp
+armaap
+coraap
+legaap
+armasy
+corasy
+legasy
+armhalab
+corhalab
+leghalab
+armsalab
+corsalab
+legsalab
+
+# === ARTILLERY ===
+armlrpc
+corlrpc
+leglrpc
+armbrtha
+corint
+legbrtha
+armvulc
+corbuzz
+legvulc
+
+# === EXPERIMENTALS ===
+armshltx
+corshltx
+legshltx
+armshltxuw
+corshltxuw
+legshltxuw
+corgant
+armthor
+corkrog
+legthor
+armstar
+corshw
+legstar
+armvang
+corjugg
+
+# === DEFENSE ===
+armanni
+cordoom
+leganni
+armemp
+cortron
+legemp
+legjamt
+cortarg
+
+# === ENERGY ===
+armmmkr
+cormmkr
+legmmkr
+coruwmmm
+
+# === NAVAL ===
+armplat
+corplat
+legplat
+armasp
+corasp
+legasp
+
+# === LEGION SPECIAL ===
+leghive
+legaegis
+leganomaly
+
+# === GATES ===
+armgate
+corgate
+leggate
+
+# === TRANSPORTS ===
+armadtlas
+armhvytrans
+corvalk
+corhvytrans
+
+# === MISC ===
+armbanth
+corkarg
+armraz
+corsb

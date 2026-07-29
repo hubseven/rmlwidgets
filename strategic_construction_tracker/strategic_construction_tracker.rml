@@ -1,16 +1,20 @@
 <rml>
 <head>
+    <!-- Layout for the Strategic Construction Tracker widget: docked panel + manage-tracked-units modal. -->
     <title>Strategic Construction Tracker</title>
     <link rel="stylesheet" href="strategic_construction_tracker.rcss" type="text/rcss" />
+    <link rel="stylesheet" href="modules/manage_modal.rcss" type="text/rcss" />
 </head>
 <body id="strategic-construction-tracker-widget">
     <div id="strategic-panel" class="panel" data-model="strategic_construction_tracker" onmouseup="widget:OnDragEnd(event)">
-        <!-- Title Bar -->
         <div class="title-bar" id="title-bar">
             <handle move_target="strategic-panel">
                 <div class="title-content">
                     <texture class="title-icon" src="icons/worker.png"/>
                     <span class="title-text">SCT</span>
+                </div>
+                <div class="manage-button" data-if="!collapsed" data-class-active="manage_open" onclick="widget:ToggleManagePanel(event)">
+                    ⚙
                 </div>
                 <div class="collapse-button" onclick="widget:ToggleCollapsed(event)">
                     {{collapse_symbol}}
@@ -18,7 +22,6 @@
             </handle>
         </div>
 
-        <!-- Category Filters -->
         <div class="category-filters" data-if="!collapsed">
             <div data-for="category : categories" class="category-filter" data-class-active="category.active" data-attr-data-category="category.id" onclick="widget:ToggleCategoryFilter(event)">
                 <texture class="category-icon" data-attr-src="category.icon"/>
@@ -29,18 +32,14 @@
             </div>
         </div>
 
-        <!-- Main Content Area -->
         <div class="content-area" data-if="!collapsed">
-            <!-- Team List -->
             <div id="team-list" class="team-list">
                 <div data-for="team : teams" class="team-row" id="team-row-{{team.id}}">
-                    <!-- Team Header Row -->
                     <div class="team-header-row">
                         <div class="team-accent" data-style-background-color="team.accent_color"></div>
                         <span class="team-name">{{team.name}}</span>
                     </div>
 
-                    <!-- Icon Row -->
                     <div class="team-icon-row">
                         <div class="team-accent" data-style-background-color="team.accent_color"></div>
                         <div class="icon-list">
@@ -49,7 +48,6 @@
                                 <span class="icon-count-badge" data-if="icon.count > 1">{{icon.count}}</span>
                             </div>
                         </div>
-                        <!-- Aggregate Progress Grid -->
                         <div class="team-progress-container">
                             <div class="progress-grid">
                                 <div class="progress-background">
@@ -64,10 +62,8 @@
                     </div>
 
                     <div class="hover-menu-container" data-attr-id="'hover-menu-container-' + team.id">
-                        <!-- Header -->
                         <div class="hover-menu-header" data-style-border-left-color="team.accent_color">
                             <span class="hover-menu-team-name">{{team.name}}</span>
-                            <!-- Commander Info (stays visible, marked dead, after the commander dies) -->
                             <div class="commander-info" data-if="team.has_commander" data-class-dead="team.commander_is_dead" onclick="widget:SelectConstruction(event)"
                                  data-attr-data-unit-id="team.commander_id" data-is-completed="false"
                                  data-attr-data-is-dead="team.commander_is_dead"
@@ -79,9 +75,7 @@
                                 <span class="commander-dead-label" data-if="team.commander_is_dead">DEAD</span>
                             </div>
                         </div>
-                        <!-- Scrollable Content -->
                         <div class="hover-menu-content" data-attr-id="'hover-menu-' + team.id" data-style-border-left-color="team.accent_color">
-                            <!-- Active Constructions Section -->
                             <div class="hover-menu-section" data-if="team.has_active">
                                 <div class="hover-menu-section-title">Active</div>
                                 <div data-for="construction : team.active_constructions" class="construction-detail" onclick="widget:SelectConstruction(event)"
@@ -105,13 +99,11 @@
                                 </div>
                             </div>
 
-                            <!-- Completed Section -->
                             <div class="hover-menu-section" data-if="team.has_completed">
                                 <div class="hover-menu-section-header">
                                     <div class="hover-menu-section-title">Completed</div>
                                     <span class="completed-count">{{team.completed_count}}</span>
                                 </div>
-                                <!-- Unique completed constructions -->
                                 <div data-for="construction : team.unique_completed" class="construction-detail completed" onclick="widget:SelectConstruction(event)"
                                      data-attr-data-unit-def-id="construction.unit_def_id" data-attr-data-team-id="team.id" data-is-completed="true">
                                     <texture class="detail-buildpic" data-attr-src="'#' + construction.unit_def_id"/>
@@ -123,24 +115,61 @@
                                     </div>
                                 </div>
                             </div>
-
-                            <!-- Lost Section -->
-                            <div class="hover-menu-section" data-if="team.has_lost">
-                                <div class="hover-menu-section-header">
-                                    <div class="hover-menu-section-title">Lost</div>
-                                    <span class="completed-count">{{team.lost_count}}</span>
-                                </div>
-                                <div data-for="construction : team.lost_constructions" class="construction-detail lost" onclick="widget:FindDeathLocation(event)"
-                                     data-attr-data-pos-x="construction.pos_x" data-attr-data-pos-y="construction.pos_y" data-attr-data-pos-z="construction.pos_z">
-                                    <texture class="detail-buildpic" data-attr-src="'#' + construction.unit_def_id"/>
-                                    <div class="detail-info">
-                                        <span class="detail-unit-name">{{construction.unit_name}}</span>
-                                    </div>
-                                </div>
-                            </div>
                         </div>
                     </div>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="manage-modal-backdrop" class="manage-modal-backdrop" data-model="strategic_construction_tracker" data-if="manage_open" onclick="widget:ManageModalBackdropClick(event)">
+        <div id="manage-modal" class="manage-modal" onclick="event:StopPropagation()">
+            <div class="manage-modal-header">
+                <span class="manage-modal-title">Manage Tracked Units</span>
+                <div class="manage-modal-close" onclick="widget:ToggleManagePanel(event)">×</div>
+            </div>
+
+            <div class="manage-modal-body">
+                <div class="manage-section">
+                    <div class="manage-section-title">Presets</div>
+                    <div class="preset-list">
+                        <div data-for="preset : presets" class="preset-row" data-class-enabled="preset.enabled" data-attr-data-preset-name="preset.name" onclick="widget:TogglePresetClick(event)">
+                            <div class="preset-checkbox" data-class-checked="preset.enabled">
+                                <span data-if="preset.enabled">&#10003;</span>
+                            </div>
+                            <span class="preset-name">{{preset.name}}</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="manage-section">
+                    <div class="manage-section-title">Add a Unit</div>
+                    <input type="text" class="unit-search-input" placeholder="Search units to add..." onchange="widget:OnUnitSearchChange(event)" onkeyup="widget:OnUnitSearchChange(event)"/>
+                    <div class="unit-search-results" data-if="unit_search_has_results">
+                        <div data-for="result : unit_search_results" class="unit-search-result" data-attr-data-unit-name="result.name" onclick="widget:AddTrackedUnitFromSearch(event)">
+                            <span class="unit-search-result-display-name">{{result.display_name}}</span>
+                            <span class="unit-search-result-internal-name">{{result.name}}</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="manage-section">
+                    <div class="manage-section-header">
+                        <div class="manage-section-title">Tracked Units</div>
+                        <span class="tracked-count">{{tracked_units_count}}</span>
+                    </div>
+                    <div class="tracked-units-list">
+                        <div data-for="unit : tracked_units" class="tracked-unit-row">
+                            <span class="tracked-unit-name">{{unit.display_name}}</span>
+                            <div class="remove-unit-btn" data-attr-data-unit-name="unit.name" onclick="widget:RemoveTrackedUnitClick(event)">×</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="manage-modal-actions">
+                <div class="manage-action-btn" onclick="widget:ClearAllTrackedUnitsClick(event)">Clear All</div>
+                <div class="manage-action-btn" onclick="widget:ResetToDefaultsClick(event)">Reset to Defaults</div>
             </div>
         </div>
     </div>

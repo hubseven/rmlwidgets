@@ -1,0 +1,352 @@
+/* Styles for the Strategic Construction Tracker widget's manage-tracked-units modal. */
+
+.manage-modal-backdrop {
+
+    display: block;
+    position: absolute;
+    top: 0dp;
+    left: 0dp;
+    width: 8000dp;
+    height: 6000dp;
+    background-color: #000000A0;
+    z-index: 2000;
+}
+
+.manage-modal {
+
+    position: absolute;
+    width: 820dp;
+    height: 660dp;
+    background-color: #0D0D0DF5;
+    border-width: 1dp;
+    border-color: #2A3340;
+    flex-direction: column;
+}
+
+.manage-modal-header {
+    background-color: #151B22;
+    padding: 8dp 10dp;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+}
+
+.manage-modal-title {
+    color: #CCE6FF;
+    font-size: 13dp;
+    font-weight: bold;
+}
+
+.manage-modal-close {
+    color: #8099B3CC;
+    font-size: 14dp;
+    font-weight: bold;
+    cursor: pointer;
+    padding: 0 4dp;
+}
+
+.manage-modal-close:hover {
+    color: #FF6666;
+}
+
+.manage-modal-body {
+    flex: 1;
+    min-height: 0;
+    padding: 10dp;
+    flex-direction: column;
+    overflow-y: auto;
+}
+
+.manage-section {
+    margin-bottom: 12dp;
+}
+
+.manage-section:last-child {
+    margin-bottom: 0;
+}
+
+.manage-section-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 6dp;
+}
+
+.manage-section-title {
+    color: #8099B3CC;
+    font-size: 10dp;
+    font-weight: bold;
+    text-transform: uppercase;
+    margin-bottom: 6dp;
+}
+
+.manage-section-header .manage-section-title {
+    margin-bottom: 0;
+}
+
+.tracked-count {
+    color: #CCE6FF;
+    font-size: 10dp;
+    font-weight: bold;
+    padding: 0 4dp;
+    background-color: #1A1F26CC;
+}
+
+.preset-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4dp;
+}
+
+.preset-row {
+    display: flex;
+    align-items: center;
+    gap: 4dp;
+    padding: 4dp 8dp;
+    background-color: #0F1419;
+    cursor: pointer;
+}
+
+.preset-row:hover {
+    background-color: #151B22;
+}
+
+.preset-row.enabled {
+    background-color: #1A2129;
+}
+
+.preset-row.enabled:hover {
+    background-color: #1F262F;
+}
+
+.preset-checkbox {
+    width: 12dp;
+    height: 12dp;
+    border-width: 1dp;
+    border-color: #3A4350;
+    background-color: #0D0D0D;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 9dp;
+    color: #4A90E2;
+    flex-shrink: 0;
+}
+
+.preset-checkbox.checked {
+    border-color: #4A90E2;
+}
+
+.preset-name {
+    color: #CCE6FF;
+    font-size: 11dp;
+}
+
+.manage-modal-actions {
+    display: flex;
+    gap: 6dp;
+    padding: 8dp 10dp;
+    background-color: #151B22;
+    flex-shrink: 0;
+}
+
+.manage-action-btn {
+    flex: 1;
+    text-align: center;
+    padding: 6dp 0;
+    background-color: #0F1419;
+    color: #8099B3CC;
+    font-size: 10dp;
+    font-weight: bold;
+    text-transform: uppercase;
+    cursor: pointer;
+}
+
+.manage-action-btn:hover {
+    background-color: #1A2129;
+    color: #CCE6FF;
+}
+
+.manage-modal-body scrollbarvertical {
+    width: 10dp;
+    margin-right: 2dp;
+}
+
+.manage-modal-body scrollbarvertical slidertrack {
+    background-color: #0F1419;
+    border-width: 1dp;
+    border-color: #1A1F26;
+}
+
+.manage-modal-body scrollbarvertical sliderbar {
+    background-color: #2A3340;
+    border-width: 1dp;
+    border-color: #3A4350;
+    min-height: 20dp;
+}
+
+.manage-modal-body scrollbarvertical sliderbar:hover {
+    background-color: #3A4350;
+}
+
+.manage-modal-body scrollbarvertical sliderbar:active {
+    background-color: #4A5360;
+}
+
+.manage-modal-body scrollbarvertical sliderarrowdec,
+.manage-modal-body scrollbarvertical sliderarrowinc {
+    display: none;
+}
+
+.unit-search-input {
+    background-color: #0F1419;
+    border-width: 1dp;
+    border-color: #1A1F26;
+    color: #CCE6FF;
+    font-size: 11dp;
+    padding: 4dp 6dp;
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.unit-search-input:focus {
+    border-color: #4A90E2;
+}
+
+.unit-search-results {
+    max-height: 120dp;
+    overflow-y: auto;
+    flex-direction: column;
+    margin-top: 2dp;
+    border-width: 1dp;
+    border-color: #1A1F26;
+}
+
+.unit-search-result {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 4dp 6dp;
+    cursor: pointer;
+    background-color: #0F1419;
+}
+
+.unit-search-result:hover {
+    background-color: #151B22;
+}
+
+.unit-search-result-display-name {
+    color: #CCE6FF;
+    font-size: 11dp;
+}
+
+.unit-search-result-internal-name {
+    color: #6A7A8A;
+    font-size: 9dp;
+}
+
+.unit-search-results scrollbarvertical {
+    width: 10dp;
+    margin-right: 2dp;
+}
+
+.unit-search-results scrollbarvertical slidertrack {
+    background-color: #0F1419;
+    border-width: 1dp;
+    border-color: #1A1F26;
+}
+
+.unit-search-results scrollbarvertical sliderbar {
+    background-color: #2A3340;
+    border-width: 1dp;
+    border-color: #3A4350;
+    min-height: 20dp;
+}
+
+.unit-search-results scrollbarvertical sliderbar:hover {
+    background-color: #3A4350;
+}
+
+.unit-search-results scrollbarvertical sliderbar:active {
+    background-color: #4A5360;
+}
+
+.unit-search-results scrollbarvertical sliderarrowdec,
+.unit-search-results scrollbarvertical sliderarrowinc {
+    display: none;
+}
+
+.tracked-units-list {
+    max-height: 300dp;
+    overflow-y: auto;
+    flex-direction: column;
+    margin-top: 6dp;
+}
+
+.tracked-unit-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 3dp 6dp;
+    margin-bottom: 2dp;
+    background-color: #0F1419;
+    box-sizing: border-box;
+}
+
+.tracked-unit-row:hover {
+    background-color: #151B22;
+}
+
+.tracked-unit-row:last-child {
+    margin-bottom: 0;
+}
+
+.tracked-unit-name {
+    color: #CCE6FF;
+    font-size: 11dp;
+    flex: 1;
+}
+
+.remove-unit-btn {
+    color: #6A7A8A;
+    font-size: 12dp;
+    font-weight: bold;
+    cursor: pointer;
+    padding: 0 4dp;
+}
+
+.remove-unit-btn:hover {
+    color: #FF6666;
+}
+
+.tracked-units-list scrollbarvertical {
+    width: 10dp;
+    margin-right: 2dp;
+}
+
+.tracked-units-list scrollbarvertical slidertrack {
+    background-color: #0F1419;
+    border-width: 1dp;
+    border-color: #1A1F26;
+}
+
+.tracked-units-list scrollbarvertical sliderbar {
+    background-color: #2A3340;
+    border-width: 1dp;
+    border-color: #3A4350;
+    min-height: 20dp;
+}
+
+.tracked-units-list scrollbarvertical sliderbar:hover {
+    background-color: #3A4350;
+}
+
+.tracked-units-list scrollbarvertical sliderbar:active {
+    background-color: #4A5360;
+}
+
+.tracked-units-list scrollbarvertical sliderarrowdec,
+.tracked-units-list scrollbarvertical sliderarrowinc {
+    display: none;
+}

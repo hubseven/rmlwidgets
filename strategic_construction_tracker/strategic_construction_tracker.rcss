@@ -1,7 +1,8 @@
-/* Strategic Construction Tracker */
+/* Styles for the Strategic Construction Tracker widget's docked panel. */
 
 body, div {
     display: block;
+    font-family: Exo 2;
 }
 
 #strategic-construction-tracker-widget {
@@ -83,7 +84,6 @@ body, div {
     padding: 8dp;
 }
 
-/* Team List */
 .team-list {
     margin-bottom: 0dp;
 }
@@ -99,7 +99,6 @@ body, div {
     background-color: #262E38E6;
 }
 
-/* Team Header Row */
 .team-header-row {
     height: 14dp;
     line-height: 16dp;
@@ -124,7 +123,6 @@ body, div {
     flex: 1;
 }
 
-/* Icon Row */
 .team-icon-row {
     height: 18dp;
     display: flex;
@@ -202,8 +200,8 @@ body, div {
 }
 
 .progress-grid {
-    width: 35dp;  /* (6dp * 5) + (1dp gap * 4) = 35dp total for 5 squares per row */
-    height: 13dp; /* (6dp * 2) + (1dp gap * 1) = 13dp */
+    width: 35dp;
+    height: 13dp;
     min-width: 35dp;
     min-height: 13dp;
     position: relative;
@@ -255,7 +253,6 @@ body, div {
     text-align: right;
 }
 
-/* Hover Menu Container */
 .hover-menu-container {
     display: none;
     position: absolute;
@@ -279,7 +276,6 @@ body, div {
     display: flex;
 }
 
-/* Hover Menu Header */
 .hover-menu-header {
     background-color: #151B22;
     border-left-width: 3dp;
@@ -297,7 +293,6 @@ body, div {
     flex: 1;
 }
 
-/* Commander Info */
 .commander-info {
     display: flex;
     align-items: center;
@@ -348,7 +343,6 @@ body, div {
     text-transform: uppercase;
 }
 
-/* Hover Menu Content (scrollable) */
 .hover-menu-content {
     border-left-width: 3dp;
     padding: 8dp;
@@ -363,7 +357,6 @@ body, div {
     display: flex;
 }
 
-/* Hover Menu Sections */
 .hover-menu-section {
     margin-bottom: 8dp;
     flex-shrink: 0;
@@ -397,7 +390,6 @@ body, div {
     background-color: #1A1F26CC;
 }
 
-/* Construction Detail Rows */
 .construction-detail {
     display: flex;
     align-items: center;
@@ -443,7 +435,6 @@ body, div {
     gap: 6dp;
 }
 
-/* Completed Construction Styling */
 .construction-detail.completed {
     opacity: 0.7;
     background-color: #0A0E13;
@@ -461,21 +452,6 @@ body, div {
     margin-left: 4dp;
 }
 
-/* Lost Construction Styling */
-.construction-detail.lost {
-    opacity: 0.5;
-    background-color: #150F0F;
-}
-
-.construction-detail.lost:hover {
-    opacity: 0.75;
-    background-color: #1F1414;
-}
-
-.construction-detail.lost .detail-unit-name {
-    color: #CC8899;
-}
-
 .title-bar:hover {
     background-color: #222932CC;
 }
@@ -484,7 +460,6 @@ body, div {
     background-color: #293340CC;
 }
 
-/* Category Filters */
 .category-filters {
     display: flex;
     gap: 1dp;
@@ -575,7 +550,6 @@ body, div {
     background-color: #4A90E2;
 }
 
-/* Scrollbar styles for hover menu content */
 .hover-menu-content scrollbarvertical {
     width: 10dp;
     margin-right: 2dp;
@@ -605,4 +579,23 @@ body, div {
 .hover-menu-content scrollbarvertical sliderarrowdec,
 .hover-menu-content scrollbarvertical sliderarrowinc {
     display: none;
+}
+
+.manage-button {
+    color: #8099B3CC;
+    font-size: 12dp;
+    cursor: pointer;
+    padding: 2dp 4dp;
+}
+
+.manage-button:hover {
+    color: #CCE6FF;
+}
+
+.manage-button:active {
+    color: #FFFFFF;
+}
+
+.manage-button.active {
+    color: #4A90E2;
 }

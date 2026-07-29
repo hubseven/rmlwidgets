@@ -1,12 +1,33 @@
+-- Beyond All Reason widget: tracks construction and completion of strategic buildings (fusion, T2 labs, nukes, experimentals, etc) across all teams.
 if not RmlUi then
     return
 end
 
-local widget = widget ---@type Widget
+local widget = widget
 local WIDGET_NAME = "Strategic Construction Tracker"
 local MODEL_NAME = "strategic_construction_tracker"
-local RML_PATH = "luaui/rmlwidgets/strategic_construction_tracker/strategic_construction_tracker.rml"
+local WIDGET_DIR = "luaui/rmlwidgets/strategic_construction_tracker"
+local RML_PATH = WIDGET_DIR .. "/strategic_construction_tracker.rml"
 local UPDATE_FREQUENCY = 30
+
+local IO_PATH_PREFIX = ""
+do
+    local probeSuffix = WIDGET_DIR .. "/strategic_construction_tracker.rcss"
+    local candidates = {"", "../../", "../", "../../../", "../../../../"}
+    for _, prefix in ipairs(candidates) do
+        local probeFile = io.open(prefix .. probeSuffix, "r")
+        if probeFile then
+            probeFile:close()
+            IO_PATH_PREFIX = prefix
+            break
+        end
+    end
+end
+
+local IO_WIDGET_DIR = IO_PATH_PREFIX .. WIDGET_DIR
+
+local TrackedUnitsStore = VFS.Include(WIDGET_DIR .. "/modules/tracked_units_store.lua")
+TrackedUnitsStore.Configure(IO_WIDGET_DIR)
 
 function widget:GetInfo()
     return {
@@ -19,17 +40,15 @@ function widget:GetInfo()
         enabled   = true,
         handler   = true,
         api       = true,
-        allyTeam  = -1,  -- Receive callbacks for all teams to track data regardless of spectator view
+        allyTeam  = -1,
     }
 end
 
--- Build categories
 local BUILDCAT_ECONOMY = Spring.I18N and Spring.I18N("ui.buildMenu.category_econ") or "Economy"
 local BUILDCAT_COMBAT = Spring.I18N and Spring.I18N("ui.buildMenu.category_combat") or "Combat"
 local BUILDCAT_UTILITY = Spring.I18N and Spring.I18N("ui.buildMenu.category_utility") or "Utility"
 local BUILDCAT_PRODUCTION = Spring.I18N and Spring.I18N("ui.buildMenu.category_production") or "Build"
 
--- Category icons
 local CATEGORY_ICONS = {
 	economy = "LuaUI/Images/groupicons/energy.png",
 	combat = "LuaUI/Images/groupicons/weapon.png",
@@ -37,91 +56,6 @@ local CATEGORY_ICONS = {
 	build = "LuaUI/Images/groupicons/builder.png",
 }
 
--- Important buildings/units to track
-local TRACKED_BUILDINGS_LIST = {
-    -- === FUSION PLANTS ===
-    "armfus", "corfus", "legfus",
-    "armafus", "corafus", "legafus",
-    "armckfus", -- Cloakable Fusion Reactor
-    "armuwfus", -- Naval Fusion Reactor
-
-    -- === T2 LABORATORIES ===
-    "armalab", "coralab", "legalab",
-    "armavp", "coravp", "legavp",
-    "armaap", "coraap", "legaap",
-    "armasy", "corasy", "legasy",
-    "armhalab", "corhalab", "leghalab",
-    "armsalab", "corsalab", "legsalab",
-
-    -- === LONG RANGE PLASMA CANNONS ===
-    "armlrpc", "corlrpc", "leglrpc",
-
-    -- === NUCLEAR MISSILE SILOS ===
-    "armsilo", "corsilo", "legsilo",
-
-    -- === EXPERIMENTAL GANTRIES ===
-    "armshltx", "corshltx", "legshltx",
-    "armshltxuw", "corshltxuw", "legshltxuw",
-    "corgant", -- Cortex Experimental Gantry
-
-    -- === HEAVY ARTILLERY ===
-    "armbrtha", "corint", "legbrtha",
-    "armvulc", "corbuzz", "legvulc",
-
-    -- === STRATEGIC DEFENSE ===
-    "armamd", "corfmd", "legamd",
-    "armanni", "cordoom", "leganni",
-    "cormabm", -- Mobile Anti-Nuke
-
-    -- === EXPERIMENTAL UNITS ===
-    "armthor", "corkrog", "legthor",
-    "armstar", "corshw", "legstar",
-    "armvang", -- Armada Vanguard
-    "corjugg", -- Behemoth
-
-    -- === TACTICAL MISSILE LAUNCHERS ===
-    "armemp", "cortron", "legemp",
-
-    -- === RADAR JAMMERS & STEALTH ===
-    "legjamt",
-
-    -- === ADVANCED ENERGY CONVERSION ===
-    "armmmkr", "cormmkr", "legmmkr",
-    "coruwmmm", -- Naval Advanced Energy Converter
-
-    -- === SEAPLANE PLATFORMS ===
-    "armplat", "corplat", "legplat",
-
-    -- === AMPHIBIOUS COMPLEXES ===
-    "armasp", "corasp", "legasp",
-
-    -- === SPECIAL LEGION UNITS ===
-    "leghive", "legaegis", "leganomaly",
-
-    -- === OTHER STRATEGIC BUILDINGS ===
-    "armgate", "corgate", "leggate",
-    "cortarg", -- Pinpointer
-
-    -- === STRATEGIC AIRCRAFT ===
-    "armliche", -- Liche Atomic Bomber
-    "corcrw", -- Cortex Dragon
-
-    -- === TRANSPORTS ===
-    "armadtlas", -- Stork
-    "armhvytrans", -- Osprey
-    "corvalk", -- Hercules
-    "corhvytrans", -- Hephaestus
-
-    -- === ADDITIONAL STRATEGIC UNITS ===
-    "armbanth", "corkarg", "armraz", "corsb",
-}
-
-local TRACKED_BUILDINGS = {}
-for _, unitName in ipairs(TRACKED_BUILDINGS_LIST) do
-    TRACKED_BUILDINGS[unitName] = true
-end
-
--- Dynamically build unitgroup to category mapping from UnitDefs
 local UNITGROUP_TO_CATEGORY = {}
 local function BuildCategoryMappings()
 	UNITGROUP_TO_CATEGORY = {}
@@ -130,12 +64,10 @@ local function BuildCategoryMappings()
 		if unitDef.customParams and unitDef.customParams.unitgroup then
 			local unitgroup = unitDef.customParams.unitgroup
 
-			-- Skip if already categorized
 			if not UNITGROUP_TO_CATEGORY[unitgroup] then
-				-- Determine category based on unit characteristics
+
 				local category = nil
 
-				-- Economy: energy production, metal extraction, converters
 				if unitDef.energyMake and unitDef.energyMake > 0 then
 					category = "economy"
 				elseif unitDef.extractsMetal and unitDef.extractsMetal > 0 then
@@ -143,15 +75,12 @@ local function BuildCategoryMappings()
 				elseif unitgroup:match("energy") or unitgroup:match("metal") or unitgroup:match("converter") then
 					category = "economy"
 
-				-- Combat: weapons, defense
 				elseif #unitDef.weapons > 0 or unitgroup:match("weapon") or unitgroup:match("defense") or unitgroup:match("nuke") or unitgroup:match("aa") then
 					category = "combat"
 
-				-- Build: factories, builders
 				elseif unitDef.isBuilder or unitgroup:match("builder") or unitgroup:match("factory") then
 					category = "build"
 
-				-- Utility: everything else (radar, jammers, etc)
 				else
 					category = "utility"
 				end
@@ -164,7 +93,6 @@ local function BuildCategoryMappings()
 	end
 end
 
--- Spring API shortcuts
 local spGetUnitHealth = Spring.GetUnitHealth
 local spGetUnitDefID = Spring.GetUnitDefID
 local spGetUnitTeam = Spring.GetUnitTeam
@@ -181,38 +109,28 @@ local function IsCommander(unitDefID)
     return unitDef.customParams and unitDef.customParams.iscommander == "1"
 end
 
--- Load iconTypes
 local iconTypes = VFS.Include("gamedata/icontypes.lua")
 
--- Widget state
 local isSpectator = false
 local fullView = false
 local myTeamID = 0
 local frameCounter = 0
 local gameStarted = false
-local lastUIHiddenState = false
-local completedConstructionsHistory = {}
-local trackedConstructions = {}  -- [unitID] = {unitID, unitDefID, team, buildProgress, x, y, z}
-local trackedCommanders = {}     -- [teamID] = {unitID, unitDefID}
 
--- Caches for values that don't change mid-game
+local lastUIHiddenState = nil
+local completedConstructionsHistory = {}
+local trackedConstructions = {}
+local trackedCommanders = {}
+
 local teamColorCache = {}
 local teamNameCache = {}
 
--- Secondary index: [teamID][unitDefID] = {unitID, ...}
 local completedByTeamAndDef = {}
 
--- [teamID][unitID] = {unit_id, unit_name, unit_def_id, completion_time, pos_x, pos_y, pos_z}
 local completedRecordsByTeam = {}
 
--- [teamID][unitID] = {unit_id, unit_name, unit_def_id, death_time, pos_x, pos_y, pos_z}
-local lostRecordsByTeam = {}
-
--- Persists (marked dead) after the commander dies, unlike trackedCommanders.
--- [teamID] = {unit_id, unit_def_id, health_percent, is_dead, pos_x, pos_y, pos_z}
 local commanderRecordByTeam = {}
 
--- Pre-built progress squares arrays (0-10 filled squares) to avoid per-frame allocations
 local PROGRESS_SQUARES_CACHE = {}
 for _i = 0, 10 do
     PROGRESS_SQUARES_CACHE[_i] = {}
@@ -221,17 +139,14 @@ for _i = 0, 10 do
     end
 end
 
-
--- Position state
 local widgetPosX = 50
 local widgetPosY = 100
 
--- RMLui variables
 local document
 local dm_handle
 local collapsed = false
+local manageOpen = false
 
--- Category filter state
 local activeCategories = {
 	economy = true,
 	combat = true,
@@ -239,10 +154,8 @@ local activeCategories = {
 	build = true,
 }
 
--- Selection visualization state
 local selectedUnitsToHighlight = {}
 
--- Hover menu scroll position tracking
 local hoverMenuScrollPositions = {}
 
 local function LoadPosition()
@@ -250,8 +163,11 @@ local function LoadPosition()
     if configString and configString ~= "" then
         local x, y = configString:match("^(%d+),(%d+)$")
         if x and y then
-            widgetPosX = tonumber(x)
-            widgetPosY = tonumber(y)
+
+            if tonumber(x) ~= 0 or tonumber(y) ~= 0 then
+                widgetPosX = tonumber(x)
+                widgetPosY = tonumber(y)
+            end
         end
     end
 end
@@ -292,13 +208,8 @@ local function UpdateDocumentPosition()
     if document then
         local panel = document:GetElementById("strategic-panel")
         if panel then
-            local currentLeft = panel.style.left
-            local currentTop = panel.style.top
-
-            if not currentLeft or currentLeft == "" or not currentTop or currentTop == "" then
-                panel.style.left = widgetPosX .. "px"
-                panel.style.top = widgetPosY .. "px"
-            end
+            panel.style.left = widgetPosX .. "px"
+            panel.style.top = widgetPosY .. "px"
         end
     end
 end
@@ -333,7 +244,7 @@ local function InitializeTrackingTables()
             local unitTeam = spGetUnitTeam(unitID)
 
             if ShouldTrackUnit(unitID, unitTeam) then
-                if unitDef and TRACKED_BUILDINGS[unitDef.name] then
+                if unitDef and TrackedUnitsStore.IsTracked(unitDef.name) then
                     trackedConstructions[unitID] = {
                         unitID = unitID,
                         unitDefID = unitDefID,
@@ -359,14 +270,16 @@ local function RebuildTrackingTables()
     completedConstructionsHistory = {}
     completedByTeamAndDef = {}
     completedRecordsByTeam = {}
-    lostRecordsByTeam = {}
     commanderRecordByTeam = {}
     InitializeTrackingTables()
 end
 
-
 function widget:Initialize()
     Spring.Echo(WIDGET_NAME .. ": Initializing widget...")
+
+    TrackedUnitsStore.LoadAll()
+    Spring.Echo(WIDGET_NAME .. ": Loaded " .. TrackedUnitsStore.GetTrackedCount() .. " tracked units, " ..
+        TrackedUnitsStore.GetPresetCount() .. " presets")
 
     BuildCategoryMappings()
     local count = 0
@@ -390,12 +303,20 @@ function widget:Initialize()
         return false
     end
 
+    local initialTrackedUnits = TrackedUnitsStore.BuildTrackedUnitsArray()
     local initialModel = {
         collapsed = collapsed,
         collapse_symbol = collapsed and "+" or "−",
         teams = {},
         constructions = {size = 0},
-        categories = BuildCategoriesArray()
+        categories = BuildCategoriesArray(),
+        manage_open = manageOpen,
+        unit_search_query = "",
+        unit_search_results = {},
+        unit_search_has_results = false,
+        tracked_units = initialTrackedUnits,
+        tracked_units_count = #initialTrackedUnits,
+        presets = TrackedUnitsStore.BuildPresetsArray()
     }
 
     dm_handle = widget.rmlContext:OpenDataModel(MODEL_NAME, initialModel)
@@ -424,6 +345,9 @@ function widget:Initialize()
     end
 
     UpdateDocumentPosition()
+    if manageOpen then
+        PositionManageModal()
+    end
     InitializeTrackingTables()
 
     Spring.Echo(WIDGET_NAME .. ": Widget initialized successfully")
@@ -446,11 +370,12 @@ function widget:Update()
     local isHidden = Spring.IsGUIHidden()
     local isInMenu = false
     if WG then
-        isInMenu = (WG.PauseScreen and WG.PauseScreen.IsActive and WG.PauseScreen.IsActive())
-            or (WG.Chili and WG.Chili.Screen0 and WG.Chili.Screen0.focusedControl)
+
+        isInMenu = ((WG.PauseScreen and WG.PauseScreen.IsActive and WG.PauseScreen.IsActive())
+            or (WG.Chili and WG.Chili.Screen0 and WG.Chili.Screen0.focusedControl)) == true
     end
 
-    local shouldHide = isHidden or isInMenu
+    local shouldHide = (isHidden == true) or isInMenu
 
     if shouldHide ~= lastUIHiddenState then
         lastUIHiddenState = shouldHide
@@ -506,20 +431,131 @@ function widget:ToggleCategoryFilter(event)
     return true
 end
 
-local function GetUnitDisplayName(unitDefID)
-    local unitDef = UnitDefs[unitDefID]
-    if not unitDef then
-        return "Unknown"
+local function SetTrackedUnitsModel(units)
+    dm_handle.tracked_units = units
+    dm_handle.tracked_units_count = #units
+end
+
+local function SetSearchResultsModel(results)
+    dm_handle.unit_search_results = results
+    dm_handle.unit_search_has_results = (#results > 0)
+end
+
+function PositionManageModal()
+    if not document then
+        return
+    end
+    local modal = document:GetElementById("manage-modal")
+    if not modal then
+        return
+    end
+    local viewSizeX, viewSizeY = Spring.GetViewGeometry()
+    if not viewSizeX or not viewSizeY then
+        return
+    end
+    local modalWidth = modal.offset_width or 0
+    local modalHeight = modal.offset_height or 0
+    modal.style.left = math.floor((viewSizeX - modalWidth) / 2) .. "px"
+    modal.style.top = math.floor((viewSizeY - modalHeight) / 2) .. "px"
+end
+
+function widget:ToggleManagePanel(event)
+    manageOpen = not manageOpen
+    dm_handle.manage_open = manageOpen
+    if manageOpen then
+        SetTrackedUnitsModel(TrackedUnitsStore.BuildTrackedUnitsArray())
+        dm_handle.presets = TrackedUnitsStore.BuildPresetsArray()
+        PositionManageModal()
+    else
+        dm_handle.unit_search_query = ""
+        SetSearchResultsModel({})
+    end
+    return true
+end
+
+function widget:ManageModalBackdropClick(event)
+    if event.target_element and event.current_element and event.target_element ~= event.current_element then
+        return true
+    end
+    return widget:ToggleManagePanel(event)
+end
+
+function widget:OnUnitSearchChange(event)
+    local element = event.current_element
+    local query = element and element:GetAttribute("value") or ""
+    dm_handle.unit_search_query = query
+    SetSearchResultsModel(TrackedUnitsStore.SearchUnitDefs(query))
+    return true
+end
+
+function widget:AddTrackedUnitFromSearch(event)
+    local element = event.current_element
+    if not element then
+        return false
     end
 
-    if unitDef.name then
-        local displayName = Spring.I18N and Spring.I18N('units.names.' .. unitDef.name)
-        if displayName and displayName ~= "" and displayName ~= ('units.names.' .. unitDef.name) then
-            return displayName
-        end
+    local unitName = element:GetAttribute("data-unit-name")
+    if not unitName or unitName == "" then
+        return false
     end
 
-    return unitDef.humanName or unitDef.name or "Unknown"
+    TrackedUnitsStore.AddUnit(unitName)
+    RebuildTrackingTables()
+    dm_handle.unit_search_query = ""
+    SetSearchResultsModel({})
+    SetTrackedUnitsModel(TrackedUnitsStore.BuildTrackedUnitsArray())
+    return true
+end
+
+function widget:RemoveTrackedUnitClick(event)
+    local element = event.current_element
+    if not element then
+        return false
+    end
+
+    local unitName = element:GetAttribute("data-unit-name")
+    if not unitName or unitName == "" then
+        return false
+    end
+
+    TrackedUnitsStore.RemoveUnit(unitName)
+    RebuildTrackingTables()
+    SetTrackedUnitsModel(TrackedUnitsStore.BuildTrackedUnitsArray())
+    return true
+end
+
+function widget:TogglePresetClick(event)
+    local element = event.current_element
+    if not element then
+        return false
+    end
+
+    local presetName = element:GetAttribute("data-preset-name")
+    if not presetName or presetName == "" then
+        return false
+    end
+
+    TrackedUnitsStore.TogglePreset(presetName)
+    RebuildTrackingTables()
+    SetTrackedUnitsModel(TrackedUnitsStore.BuildTrackedUnitsArray())
+    dm_handle.presets = TrackedUnitsStore.BuildPresetsArray()
+    return true
+end
+
+function widget:ClearAllTrackedUnitsClick(event)
+    TrackedUnitsStore.ClearAll()
+    RebuildTrackingTables()
+    SetTrackedUnitsModel(TrackedUnitsStore.BuildTrackedUnitsArray())
+    dm_handle.presets = TrackedUnitsStore.BuildPresetsArray()
+    return true
+end
+
+function widget:ResetToDefaultsClick(event)
+    TrackedUnitsStore.ResetToDefaults()
+    RebuildTrackingTables()
+    SetTrackedUnitsModel(TrackedUnitsStore.BuildTrackedUnitsArray())
+    dm_handle.presets = TrackedUnitsStore.BuildPresetsArray()
+    return true
 end
 
 local function GetUnitCategory(unitDefID)
@@ -542,7 +578,6 @@ function widget:SelectConstruction(event)
         return false
     end
 
-    -- Dead commander: no unit left to select, jump the camera instead.
     if element:GetAttribute("data-is-dead") == "true" then
         local x = tonumber(element:GetAttribute("data-pos-x"))
         local y = tonumber(element:GetAttribute("data-pos-y"))
@@ -560,7 +595,7 @@ function widget:SelectConstruction(event)
     local isCompleted = element:GetAttribute("data-is-completed") == "true"
 
     if isCompleted and not unitID then
-        -- Completed construction - select all units of this type
+
         if unitDefID and teamID then
             selectedUnitsToHighlight = {}
             local validUnitIDs = {}
@@ -570,7 +605,7 @@ function widget:SelectConstruction(event)
             if unitList then
                 local unitDef = UnitDefs[unitDefID]
                 local r, g, b = Spring.GetTeamColor(teamID)
-                local unitName = GetUnitDisplayName(unitDefID) or "Unknown"
+                local unitName = TrackedUnitsStore.GetUnitDisplayName(unitDefID) or "Unknown"
                 for _, checkUnitID in ipairs(unitList) do
                     if Spring.ValidUnitID(checkUnitID) then
                         table.insert(validUnitIDs, checkUnitID)
@@ -610,26 +645,6 @@ function widget:SelectConstruction(event)
     return false
 end
 
--- Lost-construction rows have no live unit to select, just jump the camera.
-function widget:FindDeathLocation(event)
-    local element = event.current_element
-    if not element then
-        return false
-    end
-
-    local x = tonumber(element:GetAttribute("data-pos-x"))
-    local y = tonumber(element:GetAttribute("data-pos-y"))
-    local z = tonumber(element:GetAttribute("data-pos-z"))
-
-    if x and y and z then
-        Spring.SetCameraTarget(x, y, z, 1)
-        return true
-    end
-    return false
-end
-
-
--- Commanders move, so unlike trackedConstructions, position is re-queried every rebuild.
 local function UpdateCommanderRecords()
     for teamID, data in pairs(trackedCommanders) do
         if Spring.ValidUnitID(data.unitID) then
@@ -659,7 +674,7 @@ function GetCurrentConstructions()
             local _, _, _, _, buildProgress = spGetUnitHealth(unitID)
 
             if buildProgress then
-                -- Buildings don't move, so grab position once and cache it for after death.
+
                 if not data.x then
                     data.x, data.y, data.z = spGetUnitPosition(unitID)
                 end
@@ -673,7 +688,7 @@ function GetCurrentConstructions()
                         buildProgress = buildProgress
                     })
                 else
-                    -- Just finished: record once and stop polling its health forever.
+
                     local tID = data.team
                     local dID = data.unitDefID
                     local completionTime = Spring.GetGameSeconds()
@@ -686,7 +701,7 @@ function GetCurrentConstructions()
                     if not completedRecordsByTeam[tID] then completedRecordsByTeam[tID] = {} end
                     completedRecordsByTeam[tID][unitID] = {
                         unit_id = unitID,
-                        unit_name = GetUnitDisplayName(dID),
+                        unit_name = TrackedUnitsStore.GetUnitDisplayName(dID),
                         unit_def_id = dID,
                         completion_time = completionTime,
                         pos_x = data.x,
@@ -725,7 +740,6 @@ function GetTeamDisplayName(teamID)
     teamNameCache[teamID] = name
     return name
 end
-
 
 local function GetTeamColorString(teamID)
     if teamColorCache[teamID] then return teamColorCache[teamID] end
@@ -767,7 +781,6 @@ local function CreateTeamGroup(teamID)
         accent_color = teamColor,
         active_constructions = {},
         completed_constructions = {},
-        lost_constructions = {},
         total_count = 0,
         avg_progress = 0,
         total_progress = 0
@@ -828,7 +841,7 @@ function UpdateRMLuiData()
             totalConstructions = totalConstructions + 1
 
             local unitDef = UnitDefs[data.unitDefID]
-            local unitName = GetUnitDisplayName(data.unitDefID)
+            local unitName = TrackedUnitsStore.GetUnitDisplayName(data.unitDefID)
             local iconTypeName = unitDef and unitDef.iconType or ""
             local iconData = iconTypes and iconTypes[iconTypeName]
             local iconPath = iconData and iconData.bitmap or ""
@@ -863,17 +876,6 @@ function UpdateRMLuiData()
         end
     end
 
-    for teamID, records in pairs(lostRecordsByTeam) do
-        if not teamGroups[teamID] then
-            teamGroups[teamID] = CreateTeamGroup(teamID)
-        end
-
-        for _, record in pairs(records) do
-            table.insert(teamGroups[teamID].lost_constructions, record)
-        end
-    end
-
-    -- Ensure a group exists for teams tracked only by their commander.
     for teamID in pairs(commanderRecordByTeam) do
         if not teamGroups[teamID] then
             teamGroups[teamID] = CreateTeamGroup(teamID)
@@ -883,14 +885,11 @@ function UpdateRMLuiData()
     for teamID, teamData in pairs(teamGroups) do
         local activeCount = #teamData.active_constructions
         local completedCount = #teamData.completed_constructions
-        local lostCount = #teamData.lost_constructions
 
         teamData.total_count = activeCount
         teamData.completed_count = completedCount
-        teamData.lost_count = lostCount
         teamData.has_active = activeCount > 0
         teamData.has_completed = completedCount > 0
-        teamData.has_lost = lostCount > 0
 
         local commanderInfo = commanderRecordByTeam[teamID]
         if commanderInfo then
@@ -954,10 +953,6 @@ function UpdateRMLuiData()
             return a.completion_time > b.completion_time
         end)
 
-        table.sort(teamData.lost_constructions, function(a, b)
-            return a.death_time > b.death_time
-        end)
-
         local uniqueCompletedMap = {}
         for _, completed in ipairs(teamData.completed_constructions) do
             local key = completed.unit_def_id or 0
@@ -984,7 +979,7 @@ function UpdateRMLuiData()
 
     local teamsArray = {}
     for teamID, teamData in pairs(teamGroups) do
-        if teamData.has_active or teamData.has_completed or teamData.has_lost or teamData.has_commander then
+        if teamData.has_active or teamData.has_completed or teamData.has_commander then
             table.insert(teamsArray, teamData)
         end
     end
@@ -999,8 +994,6 @@ function UpdateRMLuiData()
     RestoreHoverMenuScrollPositions()
 end
 
--- These callins only update bookkeeping now; widget:GameFrame's periodic counter
--- is the sole rebuild trigger.
 function widget:PlayerChanged(playerID)
     local spec, fullV = spGetSpectatingState()
     isSpectator = spec
@@ -1013,7 +1006,7 @@ end
 function widget:UnitCreated(unitID, unitDefID, unitTeam, builderID)
     local unitDef = UnitDefs[unitDefID]
 
-    if unitDef and TRACKED_BUILDINGS[unitDef.name] then
+    if unitDef and TrackedUnitsStore.IsTracked(unitDef.name) then
         if ShouldTrackUnit(unitID, unitTeam) then
             trackedConstructions[unitID] = {
                 unitID = unitID,
@@ -1035,14 +1028,8 @@ function widget:UnitCreated(unitID, unitDefID, unitTeam, builderID)
 end
 
 function widget:UnitDestroyed(unitID, unitDefID, unitTeam)
-    local x, y, z
-    local wasTracked = false
-
-    local activeData = trackedConstructions[unitID]
-    if activeData then
+    if trackedConstructions[unitID] then
         trackedConstructions[unitID] = nil
-        wasTracked = true
-        x, y, z = activeData.x, activeData.y, activeData.z
     end
 
     if trackedCommanders[unitTeam] and trackedCommanders[unitTeam].unitID == unitID then
@@ -1054,7 +1041,6 @@ function widget:UnitDestroyed(unitID, unitDefID, unitTeam)
 
     if completedConstructionsHistory[unitID] then
         completedConstructionsHistory[unitID] = nil
-        wasTracked = true
 
         local defsByTeam = completedByTeamAndDef[unitTeam]
         if defsByTeam then
@@ -1066,29 +1052,9 @@ function widget:UnitDestroyed(unitID, unitDefID, unitTeam)
             end
         end
 
-        local completedRecord = completedRecordsByTeam[unitTeam] and completedRecordsByTeam[unitTeam][unitID]
-        if completedRecord then
-            x, y, z = completedRecord.pos_x, completedRecord.pos_y, completedRecord.pos_z
+        if completedRecordsByTeam[unitTeam] then
             completedRecordsByTeam[unitTeam][unitID] = nil
         end
-    end
-
-    if wasTracked then
-        -- Fallback for a unit dying before its position was ever polled.
-        if not x then
-            x, y, z = spGetUnitPosition(unitID)
-        end
-
-        if not lostRecordsByTeam[unitTeam] then lostRecordsByTeam[unitTeam] = {} end
-        lostRecordsByTeam[unitTeam][unitID] = {
-            unit_id = unitID,
-            unit_name = GetUnitDisplayName(unitDefID),
-            unit_def_id = unitDefID,
-            death_time = Spring.GetGameSeconds(),
-            pos_x = x or 0,
-            pos_y = y or 0,
-            pos_z = z or 0
-        }
     end
 
     if selectedUnitsToHighlight[unitID] then
@@ -1098,7 +1064,14 @@ end
 
 function widget:GameFrame()
     frameCounter = frameCounter + 1
-    if frameCounter >= UPDATE_FREQUENCY then
+    local threshold = UPDATE_FREQUENCY
+    if Spring.GetGameSpeed then
+        local _, simSpeedFactor = Spring.GetGameSpeed()
+        if simSpeedFactor and simSpeedFactor > 1 then
+            threshold = UPDATE_FREQUENCY * simSpeedFactor
+        end
+    end
+    if frameCounter >= threshold then
         frameCounter = 0
         UpdateRMLuiData()
     end
@@ -1208,18 +1181,14 @@ function widget:DrawScreen()
     end
 end
 
-
 function widget:Shutdown()
     Spring.Echo(WIDGET_NAME .. ": Shutting down widget...")
 
-
-    -- Clean up data model
     if widget.rmlContext and dm_handle then
         widget.rmlContext:RemoveDataModel(MODEL_NAME)
         dm_handle = nil
     end
 
-    -- Close document
     if document then
         document:Close()
         document = nil
