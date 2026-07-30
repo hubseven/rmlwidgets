@@ -132,6 +132,15 @@ local completedRecordsByTeam = {}
 
 local commanderRecordByTeam = {}
 
+-- Teams that have ever had active or completed constructions. Kept permanently
+-- (never removed) so a team's slot in dm_handle.teams never shifts position -
+-- RmlUi's data-for matches rows by array index, and reshuffling that index
+-- mid-game (e.g. when a team's last building is destroyed) caused it to
+-- transiently rebind a stale row to the wrong team's nested data, producing
+-- "Could not get value from data variable" spam. Visibility for teams with no
+-- current activity is handled in the .rml via data-if, not by removing them here.
+local knownTeamIDs = {}
+
 local PROGRESS_SQUARES_CACHE = {}
 for _i = 0, 10 do
     PROGRESS_SQUARES_CACHE[_i] = {}
@@ -281,6 +290,7 @@ local function RebuildTrackingTables()
     completedByTeamAndDef = {}
     completedRecordsByTeam = {}
     commanderRecordByTeam = {}
+    knownTeamIDs = {}
     InitializeTrackingTables()
 end
 
@@ -960,6 +970,16 @@ function UpdateRMLuiData()
         end
     end
 
+    -- Always include every team that has ever qualified for the list, even if it
+    -- currently has nothing active or completed (e.g. its only building was just
+    -- destroyed). This keeps dm_handle.teams a stable, append-only array so a
+    -- team's row never changes index - see the knownTeamIDs comment above.
+    for teamID in pairs(knownTeamIDs) do
+        if not teamGroups[teamID] then
+            teamGroups[teamID] = CreateTeamGroup(teamID)
+        end
+    end
+
     for teamID, teamData in pairs(teamGroups) do
         local activeCount = #teamData.active_constructions
         local completedCount = #teamData.completed_constructions
@@ -968,6 +988,10 @@ function UpdateRMLuiData()
         teamData.completed_count = completedCount
         teamData.has_active = activeCount > 0
         teamData.has_completed = completedCount > 0
+
+        if teamData.has_active or teamData.has_completed then
+            knownTeamIDs[teamID] = true
+        end
 
         local commanderInfo = commanderRecordByTeam[teamID]
         if commanderInfo then
@@ -1057,12 +1081,13 @@ function UpdateRMLuiData()
 
     -- A team's commander is only ever shown alongside its own tracked construction
     -- activity (see teamData.has_commander below) - a commander alone should never
-    -- pull an otherwise-idle team into the list.
+    -- pull an otherwise-idle team into the list. Iterate knownTeamIDs (not
+    -- teamGroups directly) since teamGroups also holds commander-only entries
+    -- from the seeding loop above, which must stay excluded. teamGroups is
+    -- guaranteed to have an entry for every knownTeamIDs member by this point.
     local teamsArray = {}
-    for teamID, teamData in pairs(teamGroups) do
-        if teamData.has_active or teamData.has_completed then
-            table.insert(teamsArray, teamData)
-        end
+    for teamID in pairs(knownTeamIDs) do
+        table.insert(teamsArray, teamGroups[teamID])
     end
 
     table.sort(teamsArray, function(a, b)
@@ -1281,6 +1306,7 @@ function widget:Shutdown()
     completedRecordsByTeam = {}
     teamColorCache = {}
     teamNameCache = {}
+    knownTeamIDs = {}
 
     Spring.Echo(WIDGET_NAME .. ": Shutdown complete")
 end

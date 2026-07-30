@@ -35,6 +35,7 @@
         <div class="content-area" data-if="!collapsed">
             <div id="team-list" class="team-list">
                 <div data-for="team : teams" class="team-row" id="team-row-{{team.id}}">
+                    <div class="team-content" data-if="team.has_active || team.has_completed">
                     <div class="team-header-row">
                         <div class="team-accent" data-style-background-color="team.accent_color"></div>
                         <span class="team-name">{{team.name}}</span>
@@ -116,6 +117,7 @@
                                 </div>
                             </div>
                         </div>
+                    </div>
                     </div>
                 </div>
             </div>

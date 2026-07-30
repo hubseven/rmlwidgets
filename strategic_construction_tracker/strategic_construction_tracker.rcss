@@ -90,9 +90,12 @@ body, div {
 
 .team-row {
     margin-top: 0dp;
-    margin-bottom: 1dp;
     position: relative;
     cursor: pointer;
+}
+
+.team-content {
+    margin-bottom: 1dp;
 }
 
 .team-row:hover {
