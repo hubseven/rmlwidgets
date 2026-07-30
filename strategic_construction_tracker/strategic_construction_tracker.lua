@@ -141,6 +141,16 @@ local commanderRecordByTeam = {}
 -- current activity is handled in the .rml via data-if, not by removing them here.
 local knownTeamIDs = {}
 
+-- Same index-stability problem as knownTeamIDs, but for the nested per-team
+-- arrays that are also fed to a data-for: aggregated_icons and unique_completed
+-- are rebuilt every update and re-sorted by a value (count) or alphabetically,
+-- so a newly-discovered unit type could get inserted in the middle of the
+-- array instead of appended, reshuffling the position of every entry after it.
+-- These record first-seen order per team ([teamID] = {unitDefID, ...}) so
+-- already-placed entries never move; new types are only ever appended.
+local knownIconOrderByTeam = {}
+local knownUniqueCompletedOrderByTeam = {}
+
 local PROGRESS_SQUARES_CACHE = {}
 for _i = 0, 10 do
     PROGRESS_SQUARES_CACHE[_i] = {}
@@ -291,6 +301,8 @@ local function RebuildTrackingTables()
     completedRecordsByTeam = {}
     commanderRecordByTeam = {}
     knownTeamIDs = {}
+    knownIconOrderByTeam = {}
+    knownUniqueCompletedOrderByTeam = {}
     InitializeTrackingTables()
 end
 
@@ -424,9 +436,6 @@ function widget:Initialize()
     end
 
     UpdateDocumentPosition()
-    if manageOpen then
-        PositionManageModal()
-    end
     InitializeTrackingTables()
 
     Spring.Echo(WIDGET_NAME .. ": Widget initialized successfully")
@@ -520,31 +529,12 @@ local function SetSearchResultsModel(results)
     dm_handle.unit_search_has_results = (#results > 0)
 end
 
-function PositionManageModal()
-    if not document then
-        return
-    end
-    local modal = document:GetElementById("manage-modal")
-    if not modal then
-        return
-    end
-    local viewSizeX, viewSizeY = Spring.GetViewGeometry()
-    if not viewSizeX or not viewSizeY then
-        return
-    end
-    local modalWidth = modal.offset_width or 0
-    local modalHeight = modal.offset_height or 0
-    modal.style.left = math.floor((viewSizeX - modalWidth) / 2) .. "px"
-    modal.style.top = math.floor((viewSizeY - modalHeight) / 2) .. "px"
-end
-
 function widget:ToggleManagePanel(event)
     manageOpen = not manageOpen
     dm_handle.manage_open = manageOpen
     if manageOpen then
         SetTrackedUnitsModel(TrackedUnitsStore.BuildTrackedUnitsArray())
         dm_handle.presets = TrackedUnitsStore.BuildPresetsArray()
-        PositionManageModal()
     else
         dm_handle.unit_search_query = ""
         SetSearchResultsModel({})
@@ -875,6 +865,39 @@ local function CreateTeamGroup(teamID)
     }
 end
 
+-- Builds a display array from dataMap (keyed by unit_def_id) in a stable,
+-- append-only order: entries already recorded in orderByTeam[teamID] keep
+-- their position forever, and newly-discovered keys are appended at the end.
+-- This avoids the array reshuffling that comes from re-sorting by a value
+-- (count, name) every update, which corrupts RmlUi's index-based data-for
+-- row bindings for nested arrays - see the knownIconOrderByTeam comment.
+local function BuildInDiscoveryOrder(orderByTeam, teamID, dataMap)
+    local order = orderByTeam[teamID]
+    if not order then
+        order = {}
+        orderByTeam[teamID] = order
+    end
+
+    local seen = {}
+    for _, key in ipairs(order) do
+        seen[key] = true
+    end
+    for key in pairs(dataMap) do
+        if not seen[key] then
+            table.insert(order, key)
+            seen[key] = true
+        end
+    end
+
+    local result = {}
+    for _, key in ipairs(order) do
+        if dataMap[key] then
+            table.insert(result, dataMap[key])
+        end
+    end
+    return result
+end
+
 function UpdateRMLuiData()
     if not dm_handle then return end
 
@@ -1036,16 +1059,7 @@ function UpdateRMLuiData()
             end
         end
 
-        teamData.aggregated_icons = {}
-        for _, iconData in pairs(iconMap) do
-            table.insert(teamData.aggregated_icons, iconData)
-        end
-        table.sort(teamData.aggregated_icons, function(a, b)
-            if a.count == b.count then
-                return a.unit_def_id < b.unit_def_id
-            end
-            return a.count > b.count
-        end)
+        teamData.aggregated_icons = BuildInDiscoveryOrder(knownIconOrderByTeam, teamID, iconMap)
 
         table.sort(teamData.active_constructions, function(a, b)
             return a.progress_percent < b.progress_percent
@@ -1070,13 +1084,7 @@ function UpdateRMLuiData()
             end
         end
 
-        teamData.unique_completed = {}
-        for _, uniqueCompleted in pairs(uniqueCompletedMap) do
-            table.insert(teamData.unique_completed, uniqueCompleted)
-        end
-        table.sort(teamData.unique_completed, function(a, b)
-            return a.unit_name < b.unit_name
-        end)
+        teamData.unique_completed = BuildInDiscoveryOrder(knownUniqueCompletedOrderByTeam, teamID, uniqueCompletedMap)
     end
 
     -- A team's commander is only ever shown alongside its own tracked construction
@@ -1307,6 +1315,8 @@ function widget:Shutdown()
     teamColorCache = {}
     teamNameCache = {}
     knownTeamIDs = {}
+    knownIconOrderByTeam = {}
+    knownUniqueCompletedOrderByTeam = {}
 
     Spring.Echo(WIDGET_NAME .. ": Shutdown complete")
 end

@@ -5,10 +5,13 @@ body, div {
     font-family: Exo 2;
 }
 
+/* Both children (#strategic-panel and #manage-modal-backdrop) are
+   position: absolute, so this must span the full screen - not just the
+   panel's own size - otherwise the document clips to that small box and
+   the panel can only be dragged within it. */
 #strategic-construction-tracker-widget {
-    width: 150dp;
-    min-height: 45dp;
-    display: flex;
+    width: 100%;
+    height: 100%;
 }
 
 .panel {
@@ -585,6 +588,9 @@ body, div {
 }
 
 .manage-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
     cursor: pointer;
     padding: 2dp 4dp;
 }
