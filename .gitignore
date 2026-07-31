@@ -1,1 +1,5 @@
 images/
+
+# Local dev tools (deploy to / test against this machine's BAR install path)
+deploy.sh
+run_test.sh
