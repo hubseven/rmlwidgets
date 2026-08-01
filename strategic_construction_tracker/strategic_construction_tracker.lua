@@ -152,8 +152,26 @@ local knownIconOrderByTeam = {}
 local knownUniqueCompletedOrderByTeam = {}
 
 -- Same problem again for active_constructions, keyed by unitID instead of
--- unitDefID since every in-progress construction is its own row.
+-- unitDefID since every in-progress construction is its own row. Unlike
+-- aggregated_icons/unique_completed, entries here are never dropped from the
+-- source map either (see activeConstructionRecordsByTeam below) - a
+-- completed/destroyed construction's row is tombstoned (record.removed =
+-- true) rather than removed, and hidden via data-if in the .rml, so the
+-- source map itself never shrinks and no index ever permanently shifts.
+-- (A variant of this that reused one persistent, in-place-mutated array per
+-- team - instead of BuildInDiscoveryOrder handing back a fresh table every
+-- update - was tried and measured *worse*: it reintroduced a large burst of
+-- warnings at the very first update that populates a team's data, which the
+-- fresh-table-every-update approach here does not have. Rebuilding fresh
+-- every update, even though counterintuitive, is what RmlUi's diffing here
+-- seems to actually need.)
 local knownActiveConstructionOrderByTeam = {}
+
+-- Persistent per-team, per-unit construction records: [teamID][unitID] = {..,
+-- removed = bool}. Mutated in place every update rather than rebuilt, so a
+-- unit's entry (and therefore its position via knownActiveConstructionOrderByTeam)
+-- is permanent for the life of the widget once created.
+local activeConstructionRecordsByTeam = {}
 
 local PROGRESS_SQUARES_CACHE = {}
 for _i = 0, 10 do
@@ -308,6 +326,7 @@ local function RebuildTrackingTables()
     knownIconOrderByTeam = {}
     knownUniqueCompletedOrderByTeam = {}
     knownActiveConstructionOrderByTeam = {}
+    activeConstructionRecordsByTeam = {}
     InitializeTrackingTables()
 end
 
@@ -951,11 +970,15 @@ function UpdateRMLuiData()
     local teamGroups = {}
     local totalConstructions = 0
 
-    -- Keyed by teamID -> unitID -> constructionData. Built fresh every update
-    -- (unlike knownActiveConstructionOrderByTeam) and converted to a stable-order
-    -- array below via BuildInDiscoveryOrder, instead of being sorted directly -
-    -- see the knownActiveConstructionOrderByTeam comment.
-    local activeConstructionMaps = {}
+    -- Tombstone every existing record before re-scanning this frame's active
+    -- constructions below; anything still genuinely active gets removed = false
+    -- restored a few lines down, anything absent (completed/destroyed since
+    -- last update) stays tombstoned - see activeConstructionRecordsByTeam above.
+    for _, teamRecords in pairs(activeConstructionRecordsByTeam) do
+        for _, record in pairs(teamRecords) do
+            record.removed = true
+        end
+    end
 
     for _, data in ipairs(activeConstructions) do
         local unitCategory = GetUnitCategory(data.unitDefID)
@@ -969,24 +992,30 @@ function UpdateRMLuiData()
             local iconPath = iconData and iconData.bitmap or ""
             local progressPercent = math.floor(data.buildProgress * 100)
 
-            local constructionData = {
-                unit_id = data.unitID or 0,
-                unit_name = unitName or "Unknown",
-                unit_def_id = data.unitDefID or 0,
-                icon_path = iconPath or "",
-                progress_percent = progressPercent or 0,
-                progress_squares = PROGRESS_SQUARES_CACHE[math.floor(progressPercent / 10)],
-                is_completed = false
-            }
-
             if not teamGroups[data.team] then
                 teamGroups[data.team] = CreateTeamGroup(data.team)
             end
 
-            if not activeConstructionMaps[data.team] then
-                activeConstructionMaps[data.team] = {}
+            local teamRecords = activeConstructionRecordsByTeam[data.team]
+            if not teamRecords then
+                teamRecords = {}
+                activeConstructionRecordsByTeam[data.team] = teamRecords
             end
-            activeConstructionMaps[data.team][data.unitID] = constructionData
+
+            local record = teamRecords[data.unitID]
+            if not record then
+                record = {}
+                teamRecords[data.unitID] = record
+            end
+            record.unit_id = data.unitID or 0
+            record.unit_name = unitName or "Unknown"
+            record.unit_def_id = data.unitDefID or 0
+            record.icon_path = iconPath or ""
+            record.progress_percent = progressPercent or 0
+            record.progress_squares = PROGRESS_SQUARES_CACHE[math.floor(progressPercent / 10)]
+            record.is_completed = false
+            record.removed = false
+
             teamGroups[data.team].total_progress = teamGroups[data.team].total_progress + data.buildProgress
         end
     end
@@ -1018,9 +1047,19 @@ function UpdateRMLuiData()
     end
 
     for teamID, teamData in pairs(teamGroups) do
-        teamData.active_constructions = BuildInDiscoveryOrder(knownActiveConstructionOrderByTeam, teamID, activeConstructionMaps[teamID] or {})
+        -- activeConstructionRecordsByTeam entries are tombstoned, never deleted
+        -- (see above), so this array only ever grows - it also includes
+        -- completed/destroyed rows, hidden client-side via data-if on
+        -- construction.removed. activeCount below must therefore be counted,
+        -- not taken from the array length.
+        teamData.active_constructions = BuildInDiscoveryOrder(knownActiveConstructionOrderByTeam, teamID, activeConstructionRecordsByTeam[teamID] or {})
 
-        local activeCount = #teamData.active_constructions
+        local activeCount = 0
+        for _, construction in ipairs(teamData.active_constructions) do
+            if not construction.removed then
+                activeCount = activeCount + 1
+            end
+        end
         local completedCount = #teamData.completed_constructions
 
         teamData.total_count = activeCount
@@ -1062,16 +1101,18 @@ function UpdateRMLuiData()
 
         local iconMap = {}
         for _, construction in ipairs(teamData.active_constructions) do
-            local key = construction.unit_def_id or 0
-            if key ~= 0 and not iconMap[key] then
-                iconMap[key] = {
-                    unit_def_id = construction.unit_def_id or 0,
-                    icon_path = construction.icon_path or "",
-                    count = 0
-                }
-            end
-            if key ~= 0 then
-                iconMap[key].count = iconMap[key].count + 1
+            if not construction.removed then
+                local key = construction.unit_def_id or 0
+                if key ~= 0 and not iconMap[key] then
+                    iconMap[key] = {
+                        unit_def_id = construction.unit_def_id or 0,
+                        icon_path = construction.icon_path or "",
+                        count = 0
+                    }
+                end
+                if key ~= 0 then
+                    iconMap[key].count = iconMap[key].count + 1
+                end
             end
         end
 
@@ -1330,6 +1371,7 @@ function widget:Shutdown()
     knownIconOrderByTeam = {}
     knownUniqueCompletedOrderByTeam = {}
     knownActiveConstructionOrderByTeam = {}
+    activeConstructionRecordsByTeam = {}
 
     Spring.Echo(WIDGET_NAME .. ": Shutdown complete")
 end
