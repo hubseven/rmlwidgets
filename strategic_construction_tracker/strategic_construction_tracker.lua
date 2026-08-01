@@ -151,6 +151,10 @@ local knownTeamIDs = {}
 local knownIconOrderByTeam = {}
 local knownUniqueCompletedOrderByTeam = {}
 
+-- Same problem again for active_constructions, keyed by unitID instead of
+-- unitDefID since every in-progress construction is its own row.
+local knownActiveConstructionOrderByTeam = {}
+
 local PROGRESS_SQUARES_CACHE = {}
 for _i = 0, 10 do
     PROGRESS_SQUARES_CACHE[_i] = {}
@@ -303,6 +307,7 @@ local function RebuildTrackingTables()
     knownTeamIDs = {}
     knownIconOrderByTeam = {}
     knownUniqueCompletedOrderByTeam = {}
+    knownActiveConstructionOrderByTeam = {}
     InitializeTrackingTables()
 end
 
@@ -946,6 +951,12 @@ function UpdateRMLuiData()
     local teamGroups = {}
     local totalConstructions = 0
 
+    -- Keyed by teamID -> unitID -> constructionData. Built fresh every update
+    -- (unlike knownActiveConstructionOrderByTeam) and converted to a stable-order
+    -- array below via BuildInDiscoveryOrder, instead of being sorted directly -
+    -- see the knownActiveConstructionOrderByTeam comment.
+    local activeConstructionMaps = {}
+
     for _, data in ipairs(activeConstructions) do
         local unitCategory = GetUnitCategory(data.unitDefID)
         if not unitCategory or activeCategories[unitCategory] then
@@ -972,7 +983,10 @@ function UpdateRMLuiData()
                 teamGroups[data.team] = CreateTeamGroup(data.team)
             end
 
-            table.insert(teamGroups[data.team].active_constructions, constructionData)
+            if not activeConstructionMaps[data.team] then
+                activeConstructionMaps[data.team] = {}
+            end
+            activeConstructionMaps[data.team][data.unitID] = constructionData
             teamGroups[data.team].total_progress = teamGroups[data.team].total_progress + data.buildProgress
         end
     end
@@ -1004,6 +1018,8 @@ function UpdateRMLuiData()
     end
 
     for teamID, teamData in pairs(teamGroups) do
+        teamData.active_constructions = BuildInDiscoveryOrder(knownActiveConstructionOrderByTeam, teamID, activeConstructionMaps[teamID] or {})
+
         local activeCount = #teamData.active_constructions
         local completedCount = #teamData.completed_constructions
 
@@ -1060,10 +1076,6 @@ function UpdateRMLuiData()
         end
 
         teamData.aggregated_icons = BuildInDiscoveryOrder(knownIconOrderByTeam, teamID, iconMap)
-
-        table.sort(teamData.active_constructions, function(a, b)
-            return a.progress_percent < b.progress_percent
-        end)
 
         table.sort(teamData.completed_constructions, function(a, b)
             return a.completion_time > b.completion_time
@@ -1317,6 +1329,7 @@ function widget:Shutdown()
     knownTeamIDs = {}
     knownIconOrderByTeam = {}
     knownUniqueCompletedOrderByTeam = {}
+    knownActiveConstructionOrderByTeam = {}
 
     Spring.Echo(WIDGET_NAME .. ": Shutdown complete")
 end
