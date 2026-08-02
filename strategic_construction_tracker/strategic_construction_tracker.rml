@@ -79,22 +79,24 @@
                         <div class="hover-menu-content" data-attr-id="'hover-menu-' + team.id" data-style-border-left-color="team.accent_color">
                             <div class="hover-menu-section" data-if="team.has_active">
                                 <div class="hover-menu-section-title">Active</div>
-                                <div data-for="construction : team.active_constructions" data-if="!construction.removed" class="construction-detail" onclick="widget:SelectConstruction(event)"
-                                     data-attr-data-unit-id="construction.unit_id" data-attr-data-is-completed="construction.is_completed">
-                                    <texture class="detail-buildpic" data-attr-src="'#' + construction.unit_def_id"/>
-                                    <div class="detail-info">
-                                        <span class="detail-unit-name">{{construction.unit_name}}</span>
-                                        <div class="detail-progress">
-                                            <div class="progress-grid">
-                                                <div class="progress-background">
-                                                    <div class="empty"></div><div class="empty"></div><div class="empty"></div><div class="empty"></div><div class="empty"></div>
-                                                    <div class="empty"></div><div class="empty"></div><div class="empty"></div><div class="empty"></div><div class="empty"></div>
+                                <div data-for="construction : team.active_constructions" class="construction-detail-row">
+                                    <div data-if="!construction.removed" class="construction-detail" onclick="widget:SelectConstruction(event)"
+                                         data-attr-data-unit-id="construction.unit_id" data-attr-data-is-completed="construction.is_completed">
+                                        <texture class="detail-buildpic" data-attr-src="'#' + construction.unit_def_id"/>
+                                        <div class="detail-info">
+                                            <span class="detail-unit-name">{{construction.unit_name}}</span>
+                                            <div class="detail-progress">
+                                                <div class="progress-grid">
+                                                    <div class="progress-background">
+                                                        <div class="empty"></div><div class="empty"></div><div class="empty"></div><div class="empty"></div><div class="empty"></div>
+                                                        <div class="empty"></div><div class="empty"></div><div class="empty"></div><div class="empty"></div><div class="empty"></div>
+                                                    </div>
+                                                    <div class="progress-foreground">
+                                                        <div data-for="square : construction.progress_squares" class="filled" data-style-background-color="team.accent_color"></div>
+                                                    </div>
                                                 </div>
-                                                <div class="progress-foreground">
-                                                    <div data-for="square : construction.progress_squares" class="filled" data-style-background-color="team.accent_color"></div>
-                                                </div>
+                                                <span class="progress-text">{{construction.progress_percent}}%</span>
                                             </div>
-                                            <span class="progress-text">{{construction.progress_percent}}%</span>
                                         </div>
                                     </div>
                                 </div>
