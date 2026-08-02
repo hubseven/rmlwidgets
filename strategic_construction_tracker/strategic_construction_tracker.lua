@@ -158,6 +158,15 @@ local knownUniqueCompletedOrderByTeam = {}
 -- completed/destroyed construction's row is tombstoned (record.removed =
 -- true) rather than removed, and hidden via data-if in the .rml, so the
 -- source map itself never shrinks and no index ever permanently shifts.
+-- The data-if (and the data-attr-* for unit_id/is_completed) live on a
+-- child of the data-for element, not on the data-for element itself -
+-- putting any per-row binding directly on the same element as data-for
+-- races with data-for's own instantiation of a brand-new index and
+-- produced "Could not get value from data variable" warnings for
+-- active_constructions[N] specifically (the one place in this file where
+-- a data-for element also carried its own per-row bindings). Bindings on
+-- a child element, evaluated only after data-for has already created the
+-- row, don't have that race.
 -- (A variant of this that reused one persistent, in-place-mutated array per
 -- team - instead of BuildInDiscoveryOrder handing back a fresh table every
 -- update - was tried and measured *worse*: it reintroduced a large burst of

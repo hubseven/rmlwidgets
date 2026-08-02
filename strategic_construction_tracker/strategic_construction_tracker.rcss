@@ -418,7 +418,13 @@ body, div {
     background-color: #151B22;
 }
 
-.construction-detail:last-child {
+/* .construction-detail is now wrapped in a plain .construction-detail-row
+   (see the .rml) so data-if lives on a child instead of the data-for
+   element itself - see the wrapper comment below - which means
+   .construction-detail is always the sole/last child of its own row and
+   :last-child on it directly would zero out every row's margin, not just
+   the actual last one. Target the wrapper's :last-child instead. */
+.construction-detail-row:last-child .construction-detail {
     margin-bottom: 0;
 }
 
