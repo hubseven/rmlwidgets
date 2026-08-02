@@ -12,6 +12,7 @@
     height: 100%;
     background-color: #000000A0;
     z-index: 2000;
+    pointer-events: auto;
 }
 
 .manage-modal {
