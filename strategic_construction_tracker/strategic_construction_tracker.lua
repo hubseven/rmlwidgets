@@ -49,47 +49,47 @@ local BUILDCAT_UTILITY = Spring.I18N and Spring.I18N("ui.buildMenu.category_util
 local BUILDCAT_PRODUCTION = Spring.I18N and Spring.I18N("ui.buildMenu.category_production") or "Build"
 
 local CATEGORY_ICONS = {
-	economy = "LuaUI/Images/groupicons/energy.png",
-	combat = "LuaUI/Images/groupicons/weapon.png",
-	utility = "LuaUI/Images/groupicons/util.png",
-	build = "LuaUI/Images/groupicons/builder.png",
+    economy = "LuaUI/Images/groupicons/energy.png",
+    combat = "LuaUI/Images/groupicons/weapon.png",
+    utility = "LuaUI/Images/groupicons/util.png",
+    build = "LuaUI/Images/groupicons/builder.png",
 }
 
 local UNITGROUP_TO_CATEGORY = {}
 local function BuildCategoryMappings()
-	UNITGROUP_TO_CATEGORY = {}
+    UNITGROUP_TO_CATEGORY = {}
 
-	for unitDefID, unitDef in pairs(UnitDefs) do
-		if unitDef.customParams and unitDef.customParams.unitgroup then
-			local unitgroup = unitDef.customParams.unitgroup
+    for unitDefID, unitDef in pairs(UnitDefs) do
+        if unitDef.customParams and unitDef.customParams.unitgroup then
+            local unitgroup = unitDef.customParams.unitgroup
 
-			if not UNITGROUP_TO_CATEGORY[unitgroup] then
+            if not UNITGROUP_TO_CATEGORY[unitgroup] then
 
-				local category = nil
+                local category = nil
 
-				if unitDef.energyMake and unitDef.energyMake > 0 then
-					category = "economy"
-				elseif unitDef.extractsMetal and unitDef.extractsMetal > 0 then
-					category = "economy"
-				elseif unitgroup:match("energy") or unitgroup:match("metal") or unitgroup:match("converter") then
-					category = "economy"
+                if unitDef.energyMake and unitDef.energyMake > 0 then
+                    category = "economy"
+                elseif unitDef.extractsMetal and unitDef.extractsMetal > 0 then
+                    category = "economy"
+                elseif unitgroup:match("energy") or unitgroup:match("metal") or unitgroup:match("converter") then
+                    category = "economy"
 
-				elseif #unitDef.weapons > 0 or unitgroup:match("weapon") or unitgroup:match("defense") or unitgroup:match("nuke") or unitgroup:match("aa") then
-					category = "combat"
+                elseif #unitDef.weapons > 0 or unitgroup:match("weapon") or unitgroup:match("defense") or unitgroup:match("nuke") or unitgroup:match("aa") then
+                    category = "combat"
 
-				elseif unitDef.isBuilder or unitgroup:match("builder") or unitgroup:match("factory") then
-					category = "build"
+                elseif unitDef.isBuilder or unitgroup:match("builder") or unitgroup:match("factory") then
+                    category = "build"
 
-				else
-					category = "utility"
-				end
+                else
+                    category = "utility"
+                end
 
-				if category then
-					UNITGROUP_TO_CATEGORY[unitgroup] = category
-				end
-			end
-		end
-	end
+                if category then
+                    UNITGROUP_TO_CATEGORY[unitgroup] = category
+                end
+            end
+        end
+    end
 end
 
 local spGetUnitHealth = Spring.GetUnitHealth
@@ -98,7 +98,6 @@ local spGetUnitTeam = Spring.GetUnitTeam
 local spGetUnitPosition = Spring.GetUnitPosition
 local spIsUnitAllied = Spring.IsUnitAllied
 local spGetSpectatingState = Spring.GetSpectatingState
-local spGetMyTeamID = Spring.GetMyTeamID
 local spGetPlayerInfo = Spring.GetPlayerInfo
 local spGetAllUnits = Spring.GetAllUnits
 
@@ -112,7 +111,6 @@ local iconTypes = VFS.Include("gamedata/icontypes.lua")
 
 local isSpectator = false
 local fullView = false
-local myTeamID = 0
 local frameCounter = 0
 local gameStarted = false
 
@@ -157,15 +155,28 @@ local collapsed = false
 local manageOpen = false
 
 local activeCategories = {
-	economy = true,
-	combat = true,
-	utility = true,
-	build = true,
+    economy = true,
+    combat = true,
+    utility = true,
+    build = true,
 }
 
 local selectedUnitsToHighlight = {}
 
 local hoverMenuScrollPositions = {}
+
+-- Forward-declared: defined further down, but widget:ToggleCategoryFilter and
+-- widget:ToggleTrackCommanders (below) close over this local before its
+-- definition is reached, so it must already be in scope here.
+local UpdateRMLuiData
+
+local function ShouldTrackUnit(unitID, unitTeam)
+    if isSpectator and fullView then
+        return true
+    else
+        return spIsUnitAllied(unitID)
+    end
+end
 
 local function LoadPosition()
     local configString = Spring.GetConfigString("StrategicConstructionTracker_Position", "")
@@ -250,6 +261,34 @@ local function BuildCategoriesArray(includeProgress)
     return categories
 end
 
+-- Starts tracking unitID's construction progress if it's a tracked building
+-- type, allied/spectated appropriately, and not already tracked. Shared by
+-- every place a unit can enter tracking: initial scan, re-sync after the
+-- tracked-units list changes, and live UnitCreated events.
+local function TryTrackConstruction(unitID, unitDefID, unitTeam, unitDef)
+    unitDef = unitDef or UnitDefs[unitDefID]
+    if unitDef and TrackedUnitsStore.IsTracked(unitDef.name) and ShouldTrackUnit(unitID, unitTeam) then
+        trackedConstructions[unitID] = {
+            unitID = unitID,
+            unitDefID = unitDefID,
+            team = unitTeam,
+            buildProgress = 0
+        }
+    end
+end
+
+-- Same as TryTrackConstruction, but for the trackCommanders setting: records
+-- unitID as unitTeam's tracked commander if commander-tracking is enabled,
+-- unitID is a commander, and it's allied/spectated appropriately.
+local function TryTrackCommander(unitID, unitDefID, unitTeam)
+    if trackCommanders and IsCommander(unitDefID) and ShouldTrackUnit(unitID, unitTeam) then
+        trackedCommanders[unitTeam] = {
+            unitID = unitID,
+            unitDefID = unitDefID
+        }
+    end
+end
+
 local function InitializeTrackingTables()
     trackedConstructions = {}
     trackedCommanders = {}
@@ -261,23 +300,8 @@ local function InitializeTrackingTables()
             local unitDef = UnitDefs[unitDefID]
             local unitTeam = spGetUnitTeam(unitID)
 
-            if ShouldTrackUnit(unitID, unitTeam) then
-                if unitDef and TrackedUnitsStore.IsTracked(unitDef.name) then
-                    trackedConstructions[unitID] = {
-                        unitID = unitID,
-                        unitDefID = unitDefID,
-                        team = unitTeam,
-                        buildProgress = 0
-                    }
-                end
-
-                if trackCommanders and IsCommander(unitDefID) then
-                    trackedCommanders[unitTeam] = {
-                        unitID = unitID,
-                        unitDefID = unitDefID
-                    }
-                end
-            end
+            TryTrackConstruction(unitID, unitDefID, unitTeam, unitDef)
+            TryTrackCommander(unitID, unitDefID, unitTeam)
         end
     end
 end
@@ -310,17 +334,8 @@ local function SyncTrackedConstructionsWithStore()
         if not trackedConstructions[unitID] then
             local unitDefID = spGetUnitDefID(unitID)
             if unitDefID then
-                local unitDef = UnitDefs[unitDefID]
                 local unitTeam = spGetUnitTeam(unitID)
-
-                if unitDef and TrackedUnitsStore.IsTracked(unitDef.name) and ShouldTrackUnit(unitID, unitTeam) then
-                    trackedConstructions[unitID] = {
-                        unitID = unitID,
-                        unitDefID = unitDefID,
-                        team = unitTeam,
-                        buildProgress = 0
-                    }
-                end
+                TryTrackConstruction(unitID, unitDefID, unitTeam)
             end
         end
     end
@@ -339,12 +354,7 @@ local function SyncCommanderTrackingWithSetting()
         local unitDefID = spGetUnitDefID(unitID)
         if unitDefID and IsCommander(unitDefID) then
             local unitTeam = spGetUnitTeam(unitID)
-            if ShouldTrackUnit(unitID, unitTeam) then
-                trackedCommanders[unitTeam] = {
-                    unitID = unitID,
-                    unitDefID = unitDefID
-                }
-            end
+            TryTrackCommander(unitID, unitDefID, unitTeam)
         end
     end
 end
@@ -366,7 +376,6 @@ function widget:Initialize()
     LoadCategoryFilters()
     LoadTrackCommandersSetting()
 
-    myTeamID = Spring.GetMyTeamID()
     local spec, fullV = Spring.GetSpectatingState()
     isSpectator = spec
     fullView = fullV
@@ -730,7 +739,7 @@ local function UpdateCommanderRecords()
     end
 end
 
-function GetCurrentConstructions()
+local function GetCurrentConstructions()
     local activeConstructions = {}
 
     for unitID, data in pairs(trackedConstructions) do
@@ -782,15 +791,7 @@ function GetCurrentConstructions()
     return activeConstructions
 end
 
-function ShouldTrackUnit(unitID, unitTeam)
-    if isSpectator and fullView then
-        return true
-    else
-        return spIsUnitAllied(unitID)
-    end
-end
-
-function GetTeamDisplayName(teamID)
+local function GetTeamDisplayName(teamID)
     if teamNameCache[teamID] then return teamNameCache[teamID] end
     local playerList = Spring.GetPlayerList()
     for _, playerID in ipairs(playerList) do
@@ -1102,33 +1103,13 @@ function widget:PlayerChanged(playerID)
     local spec, fullV = spGetSpectatingState()
     isSpectator = spec
     fullView = fullV
-    myTeamID = spGetMyTeamID()
 
     RebuildTrackingTables()
 end
 
 function widget:UnitCreated(unitID, unitDefID, unitTeam, builderID)
-    local unitDef = UnitDefs[unitDefID]
-
-    if unitDef and TrackedUnitsStore.IsTracked(unitDef.name) then
-        if ShouldTrackUnit(unitID, unitTeam) then
-            trackedConstructions[unitID] = {
-                unitID = unitID,
-                unitDefID = unitDefID,
-                team = unitTeam,
-                buildProgress = 0
-            }
-        end
-    end
-
-    if trackCommanders and IsCommander(unitDefID) then
-        if ShouldTrackUnit(unitID, unitTeam) then
-            trackedCommanders[unitTeam] = {
-                unitID = unitID,
-                unitDefID = unitDefID
-            }
-        end
-    end
+    TryTrackConstruction(unitID, unitDefID, unitTeam)
+    TryTrackCommander(unitID, unitDefID, unitTeam)
 end
 
 function widget:UnitDestroyed(unitID, unitDefID, unitTeam)

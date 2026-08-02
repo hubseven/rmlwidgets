@@ -552,34 +552,58 @@ body, div {
     background-color: #4A90E2;
 }
 
-.hover-menu-content scrollbarvertical {
+/* Shared scrollbar styling for every scrollable panel in this widget
+   (hover menu, manage modal body, unit search results, tracked units list) -
+   see modules/manage_modal.rcss for the other three containers this applies to. */
+.hover-menu-content scrollbarvertical,
+.manage-modal-body scrollbarvertical,
+.unit-search-results scrollbarvertical,
+.tracked-units-list scrollbarvertical {
     width: 10dp;
     margin-right: 2dp;
 }
 
-.hover-menu-content scrollbarvertical slidertrack {
+.hover-menu-content scrollbarvertical slidertrack,
+.manage-modal-body scrollbarvertical slidertrack,
+.unit-search-results scrollbarvertical slidertrack,
+.tracked-units-list scrollbarvertical slidertrack {
     background-color: #0F1419;
     border-width: 1dp;
     border-color: #1A1F26;
 }
 
-.hover-menu-content scrollbarvertical sliderbar {
+.hover-menu-content scrollbarvertical sliderbar,
+.manage-modal-body scrollbarvertical sliderbar,
+.unit-search-results scrollbarvertical sliderbar,
+.tracked-units-list scrollbarvertical sliderbar {
     background-color: #2A3340;
     border-width: 1dp;
     border-color: #3A4350;
     min-height: 20dp;
 }
 
-.hover-menu-content scrollbarvertical sliderbar:hover {
+.hover-menu-content scrollbarvertical sliderbar:hover,
+.manage-modal-body scrollbarvertical sliderbar:hover,
+.unit-search-results scrollbarvertical sliderbar:hover,
+.tracked-units-list scrollbarvertical sliderbar:hover {
     background-color: #3A4350;
 }
 
-.hover-menu-content scrollbarvertical sliderbar:active {
+.hover-menu-content scrollbarvertical sliderbar:active,
+.manage-modal-body scrollbarvertical sliderbar:active,
+.unit-search-results scrollbarvertical sliderbar:active,
+.tracked-units-list scrollbarvertical sliderbar:active {
     background-color: #4A5360;
 }
 
 .hover-menu-content scrollbarvertical sliderarrowdec,
-.hover-menu-content scrollbarvertical sliderarrowinc {
+.hover-menu-content scrollbarvertical sliderarrowinc,
+.manage-modal-body scrollbarvertical sliderarrowdec,
+.manage-modal-body scrollbarvertical sliderarrowinc,
+.unit-search-results scrollbarvertical sliderarrowdec,
+.unit-search-results scrollbarvertical sliderarrowinc,
+.tracked-units-list scrollbarvertical sliderarrowdec,
+.tracked-units-list scrollbarvertical sliderarrowinc {
     display: none;
 }
 
