@@ -1,19 +1,8 @@
-/* Styles for the Strategic Construction Tracker widget's docked panel. */
-
 body, div {
     display: block;
     font-family: Exo 2;
 }
 
-/* Both children (#strategic-panel and #manage-modal-backdrop) are
-   position: absolute, so this must span the full screen - not just the
-   panel's own size - otherwise the document clips to that small box and
-   the panel can only be dragged within it. Spanning the full screen means
-   the (invisible) body itself is now hit-testable everywhere, so it must
-   not intercept clicks - pointer-events is re-enabled on the actual
-   interactive children below instead, otherwise every click/drag anywhere
-   on screen (deselecting units, panning the camera) gets swallowed by
-   empty space instead of reaching the game. */
 #strategic-construction-tracker-widget {
     width: 100%;
     height: 100%;
@@ -418,12 +407,6 @@ body, div {
     background-color: #151B22;
 }
 
-/* .construction-detail is now wrapped in a plain .construction-detail-row
-   (see the .rml) so data-if lives on a child instead of the data-for
-   element itself - see the wrapper comment below - which means
-   .construction-detail is always the sole/last child of its own row and
-   :last-child on it directly would zero out every row's margin, not just
-   the actual last one. Target the wrapper's :last-child instead. */
 .construction-detail-row:last-child .construction-detail {
     margin-bottom: 0;
 }

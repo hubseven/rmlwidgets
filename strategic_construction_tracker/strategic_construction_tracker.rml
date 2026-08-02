@@ -1,6 +1,5 @@
 <rml>
 <head>
-    <!-- Layout for the Strategic Construction Tracker widget: docked panel + manage-tracked-units modal. -->
     <title>Strategic Construction Tracker</title>
     <link rel="stylesheet" href="strategic_construction_tracker.rcss" type="text/rcss" />
     <link rel="stylesheet" href="modules/manage_modal.rcss" type="text/rcss" />

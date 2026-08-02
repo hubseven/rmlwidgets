@@ -1,4 +1,3 @@
--- Beyond All Reason widget: tracks construction and completion of strategic buildings (fusion, T2 labs, nukes, experimentals, etc) across all teams.
 if not RmlUi then
     return
 end
@@ -132,54 +131,13 @@ local completedRecordsByTeam = {}
 
 local commanderRecordByTeam = {}
 
--- Teams that have ever had active or completed constructions. Kept permanently
--- (never removed) so a team's slot in dm_handle.teams never shifts position -
--- RmlUi's data-for matches rows by array index, and reshuffling that index
--- mid-game (e.g. when a team's last building is destroyed) caused it to
--- transiently rebind a stale row to the wrong team's nested data, producing
--- "Could not get value from data variable" spam. Visibility for teams with no
--- current activity is handled in the .rml via data-if, not by removing them here.
 local knownTeamIDs = {}
 
--- Same index-stability problem as knownTeamIDs, but for the nested per-team
--- arrays that are also fed to a data-for: aggregated_icons and unique_completed
--- are rebuilt every update and re-sorted by a value (count) or alphabetically,
--- so a newly-discovered unit type could get inserted in the middle of the
--- array instead of appended, reshuffling the position of every entry after it.
--- These record first-seen order per team ([teamID] = {unitDefID, ...}) so
--- already-placed entries never move; new types are only ever appended.
 local knownIconOrderByTeam = {}
 local knownUniqueCompletedOrderByTeam = {}
 
--- Same problem again for active_constructions, keyed by unitID instead of
--- unitDefID since every in-progress construction is its own row. Unlike
--- aggregated_icons/unique_completed, entries here are never dropped from the
--- source map either (see activeConstructionRecordsByTeam below) - a
--- completed/destroyed construction's row is tombstoned (record.removed =
--- true) rather than removed, and hidden via data-if in the .rml, so the
--- source map itself never shrinks and no index ever permanently shifts.
--- The data-if (and the data-attr-* for unit_id/is_completed) live on a
--- child of the data-for element, not on the data-for element itself -
--- putting any per-row binding directly on the same element as data-for
--- races with data-for's own instantiation of a brand-new index and
--- produced "Could not get value from data variable" warnings for
--- active_constructions[N] specifically (the one place in this file where
--- a data-for element also carried its own per-row bindings). Bindings on
--- a child element, evaluated only after data-for has already created the
--- row, don't have that race.
--- (A variant of this that reused one persistent, in-place-mutated array per
--- team - instead of BuildInDiscoveryOrder handing back a fresh table every
--- update - was tried and measured *worse*: it reintroduced a large burst of
--- warnings at the very first update that populates a team's data, which the
--- fresh-table-every-update approach here does not have. Rebuilding fresh
--- every update, even though counterintuitive, is what RmlUi's diffing here
--- seems to actually need.)
 local knownActiveConstructionOrderByTeam = {}
 
--- Persistent per-team, per-unit construction records: [teamID][unitID] = {..,
--- removed = bool}. Mutated in place every update rather than rebuilt, so a
--- unit's entry (and therefore its position via knownActiveConstructionOrderByTeam)
--- is permanent for the life of the widget once created.
 local activeConstructionRecordsByTeam = {}
 
 local PROGRESS_SQUARES_CACHE = {}
@@ -339,9 +297,6 @@ local function RebuildTrackingTables()
     InitializeTrackingTables()
 end
 
--- Re-syncs trackedConstructions with the tracked-units store without touching
--- completed-construction history or commander records, so editing the tracked
--- list mid-game doesn't wipe stats already shown for other teams.
 local function SyncTrackedConstructionsWithStore()
     for unitID, data in pairs(trackedConstructions) do
         local unitDef = UnitDefs[data.unitDefID]
@@ -371,8 +326,6 @@ local function SyncTrackedConstructionsWithStore()
     end
 end
 
--- Re-syncs commander tracking with the trackCommanders setting, without touching
--- construction tracking or completed-construction history.
 local function SyncCommanderTrackingWithSetting()
     if not trackCommanders then
         trackedCommanders = {}
@@ -898,12 +851,6 @@ local function CreateTeamGroup(teamID)
     }
 end
 
--- Builds a display array from dataMap (keyed by unit_def_id) in a stable,
--- append-only order: entries already recorded in orderByTeam[teamID] keep
--- their position forever, and newly-discovered keys are appended at the end.
--- This avoids the array reshuffling that comes from re-sorting by a value
--- (count, name) every update, which corrupts RmlUi's index-based data-for
--- row bindings for nested arrays - see the knownIconOrderByTeam comment.
 local function BuildInDiscoveryOrder(orderByTeam, teamID, dataMap)
     local order = orderByTeam[teamID]
     if not order then
@@ -979,10 +926,6 @@ function UpdateRMLuiData()
     local teamGroups = {}
     local totalConstructions = 0
 
-    -- Tombstone every existing record before re-scanning this frame's active
-    -- constructions below; anything still genuinely active gets removed = false
-    -- restored a few lines down, anything absent (completed/destroyed since
-    -- last update) stays tombstoned - see activeConstructionRecordsByTeam above.
     for _, teamRecords in pairs(activeConstructionRecordsByTeam) do
         for _, record in pairs(teamRecords) do
             record.removed = true
@@ -1045,10 +988,6 @@ function UpdateRMLuiData()
         end
     end
 
-    -- Always include every team that has ever qualified for the list, even if it
-    -- currently has nothing active or completed (e.g. its only building was just
-    -- destroyed). This keeps dm_handle.teams a stable, append-only array so a
-    -- team's row never changes index - see the knownTeamIDs comment above.
     for teamID in pairs(knownTeamIDs) do
         if not teamGroups[teamID] then
             teamGroups[teamID] = CreateTeamGroup(teamID)
@@ -1056,11 +995,6 @@ function UpdateRMLuiData()
     end
 
     for teamID, teamData in pairs(teamGroups) do
-        -- activeConstructionRecordsByTeam entries are tombstoned, never deleted
-        -- (see above), so this array only ever grows - it also includes
-        -- completed/destroyed rows, hidden client-side via data-if on
-        -- construction.removed. activeCount below must therefore be counted,
-        -- not taken from the array length.
         teamData.active_constructions = BuildInDiscoveryOrder(knownActiveConstructionOrderByTeam, teamID, activeConstructionRecordsByTeam[teamID] or {})
 
         local activeCount = 0
@@ -1149,12 +1083,6 @@ function UpdateRMLuiData()
         teamData.unique_completed = BuildInDiscoveryOrder(knownUniqueCompletedOrderByTeam, teamID, uniqueCompletedMap)
     end
 
-    -- A team's commander is only ever shown alongside its own tracked construction
-    -- activity (see teamData.has_commander below) - a commander alone should never
-    -- pull an otherwise-idle team into the list. Iterate knownTeamIDs (not
-    -- teamGroups directly) since teamGroups also holds commander-only entries
-    -- from the seeding loop above, which must stay excluded. teamGroups is
-    -- guaranteed to have an entry for every knownTeamIDs member by this point.
     local teamsArray = {}
     for teamID in pairs(knownTeamIDs) do
         table.insert(teamsArray, teamGroups[teamID])
