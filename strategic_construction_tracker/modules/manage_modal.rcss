@@ -170,37 +170,6 @@
     color: #CCE6FF;
 }
 
-.manage-modal-body scrollbarvertical {
-    width: 10dp;
-    margin-right: 2dp;
-}
-
-.manage-modal-body scrollbarvertical slidertrack {
-    background-color: #0F1419;
-    border-width: 1dp;
-    border-color: #1A1F26;
-}
-
-.manage-modal-body scrollbarvertical sliderbar {
-    background-color: #2A3340;
-    border-width: 1dp;
-    border-color: #3A4350;
-    min-height: 20dp;
-}
-
-.manage-modal-body scrollbarvertical sliderbar:hover {
-    background-color: #3A4350;
-}
-
-.manage-modal-body scrollbarvertical sliderbar:active {
-    background-color: #4A5360;
-}
-
-.manage-modal-body scrollbarvertical sliderarrowdec,
-.manage-modal-body scrollbarvertical sliderarrowinc {
-    display: none;
-}
-
 .unit-search-input {
     background-color: #0F1419;
     border-width: 1dp;
@@ -262,37 +231,6 @@
     font-size: 9dp;
 }
 
-.unit-search-results scrollbarvertical {
-    width: 10dp;
-    margin-right: 2dp;
-}
-
-.unit-search-results scrollbarvertical slidertrack {
-    background-color: #0F1419;
-    border-width: 1dp;
-    border-color: #1A1F26;
-}
-
-.unit-search-results scrollbarvertical sliderbar {
-    background-color: #2A3340;
-    border-width: 1dp;
-    border-color: #3A4350;
-    min-height: 20dp;
-}
-
-.unit-search-results scrollbarvertical sliderbar:hover {
-    background-color: #3A4350;
-}
-
-.unit-search-results scrollbarvertical sliderbar:active {
-    background-color: #4A5360;
-}
-
-.unit-search-results scrollbarvertical sliderarrowdec,
-.unit-search-results scrollbarvertical sliderarrowinc {
-    display: none;
-}
-
 .tracked-units-list {
     max-height: 300dp;
     overflow-y: auto;
@@ -341,35 +279,4 @@
 
 .remove-unit-btn:hover {
     color: #FF6666;
-}
-
-.tracked-units-list scrollbarvertical {
-    width: 10dp;
-    margin-right: 2dp;
-}
-
-.tracked-units-list scrollbarvertical slidertrack {
-    background-color: #0F1419;
-    border-width: 1dp;
-    border-color: #1A1F26;
-}
-
-.tracked-units-list scrollbarvertical sliderbar {
-    background-color: #2A3340;
-    border-width: 1dp;
-    border-color: #3A4350;
-    min-height: 20dp;
-}
-
-.tracked-units-list scrollbarvertical sliderbar:hover {
-    background-color: #3A4350;
-}
-
-.tracked-units-list scrollbarvertical sliderbar:active {
-    background-color: #4A5360;
-}
-
-.tracked-units-list scrollbarvertical sliderarrowdec,
-.tracked-units-list scrollbarvertical sliderarrowinc {
-    display: none;
 }

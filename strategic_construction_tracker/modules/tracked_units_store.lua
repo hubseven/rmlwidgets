@@ -97,18 +97,18 @@ local function RebuildTrackedSet()
     end
 end
 
-local function WriteDefaultTrackedUnitsFile()
+local function OverwriteTrackedUnitsFile(unitNames)
     Spring.CreateDir(IO_WIDGET_DIR)
-    local file = io.open(TRACKED_UNITS_FILE, "w")
-    if not file then
-        Spring.Echo(WIDGET_NAME .. ": ERROR - could not create " .. TRACKED_UNITS_FILE)
+    local writeFile = io.open(TRACKED_UNITS_FILE, "w")
+    if not writeFile then
+        Spring.Echo(WIDGET_NAME .. ": ERROR - could not write " .. TRACKED_UNITS_FILE)
         return
     end
-    for _, unitName in ipairs(TRACKED_BUILDINGS_LIST) do
-        file:write(unitName .. "\n")
+    for _, unitName in ipairs(unitNames) do
+        writeFile:write(unitName .. "\n")
     end
-    file:write("\n" .. USER_ADDED_HEADER .. "\n")
-    file:close()
+    writeFile:write("\n" .. USER_ADDED_HEADER .. "\n")
+    writeFile:close()
 end
 
 local function LoadTrackedUnitsFromFile()
@@ -117,7 +117,7 @@ local function LoadTrackedUnitsFromFile()
         Spring.Echo(WIDGET_NAME .. ": tracked_units.txt not found, seeding default list from engine unit data")
         TRACKED_BUILDINGS_LIST = BuildEngineDefaultTrackedUnits(BuildEngineDefaultPresets())
         RebuildTrackedSet()
-        WriteDefaultTrackedUnitsFile()
+        OverwriteTrackedUnitsFile(TRACKED_BUILDINGS_LIST)
         return
     end
 
@@ -201,20 +201,6 @@ local function AppendUnitLinesToFile(unitNames)
     for _, line in ipairs(lines) do
         writeFile:write(line .. "\n")
     end
-    writeFile:close()
-end
-
-local function OverwriteTrackedUnitsFile(unitNames)
-    Spring.CreateDir(IO_WIDGET_DIR)
-    local writeFile = io.open(TRACKED_UNITS_FILE, "w")
-    if not writeFile then
-        Spring.Echo(WIDGET_NAME .. ": ERROR - could not write " .. TRACKED_UNITS_FILE)
-        return
-    end
-    for _, unitName in ipairs(unitNames) do
-        writeFile:write(unitName .. "\n")
-    end
-    writeFile:write("\n" .. USER_ADDED_HEADER .. "\n")
     writeFile:close()
 end
 
