@@ -645,6 +645,69 @@ local function GetUnitCategory(unitDefID)
     return UNITGROUP_TO_CATEGORY[unitgroup]
 end
 
+local function FocusCameraOnDeadCommander(element)
+    local x = tonumber(element:GetAttribute("data-pos-x"))
+    local y = tonumber(element:GetAttribute("data-pos-y"))
+    local z = tonumber(element:GetAttribute("data-pos-z"))
+    if x and y and z then
+        Spring.SetCameraTarget(x, y, z, 1)
+        return true
+    end
+    return false
+end
+
+-- Selects and highlights every currently-valid unit of unitDefID completed
+-- by teamID, and centers the camera on their average position. Returns
+-- false (selecting nothing) if none of the recorded units are still valid.
+local function SelectCompletedConstructionGroup(unitDefID, teamID)
+    selectedUnitsToHighlight = {}
+    local validUnitIDs = {}
+    local sumX, sumY, sumZ = 0, 0, 0
+    local count = 0
+    local unitList = completedByTeamAndDef[teamID] and completedByTeamAndDef[teamID][unitDefID]
+    if unitList then
+        local unitDef = UnitDefs[unitDefID]
+        local r, g, b = Spring.GetTeamColor(teamID)
+        local unitName = TrackedUnitsStore.GetUnitDisplayName(unitDefID) or "Unknown"
+        for _, checkUnitID in ipairs(unitList) do
+            if Spring.ValidUnitID(checkUnitID) then
+                table.insert(validUnitIDs, checkUnitID)
+                local x, y, z = Spring.GetUnitPosition(checkUnitID)
+                if x then
+                    selectedUnitsToHighlight[checkUnitID] = {
+                        x = x,
+                        y = y,
+                        z = z,
+                        radius = unitDef and unitDef.radius or 50,
+                        teamColor = {r, g, b},
+                        unitName = unitName
+                    }
+                    sumX, sumY, sumZ = sumX + x, sumY + y, sumZ + z
+                    count = count + 1
+                end
+            end
+        end
+    end
+
+    if count == 0 then
+        return false
+    end
+
+    local centerX, centerY, centerZ = sumX / count, sumY / count, sumZ / count
+    Spring.SelectUnitArray(validUnitIDs)
+    Spring.SetCameraTarget(centerX, centerY, centerZ, 1)
+    return true
+end
+
+local function SelectLiveUnit(unitID)
+    local x, y, z = Spring.GetUnitPosition(unitID)
+    Spring.SelectUnitArray({unitID})
+    if x then
+        Spring.SetCameraTarget(x, y, z, 1)
+    end
+    return true
+end
+
 function widget:SelectConstruction(event)
     local element = event.current_element
     if not element then
@@ -652,14 +715,7 @@ function widget:SelectConstruction(event)
     end
 
     if element:GetAttribute("data-is-dead") == "true" then
-        local x = tonumber(element:GetAttribute("data-pos-x"))
-        local y = tonumber(element:GetAttribute("data-pos-y"))
-        local z = tonumber(element:GetAttribute("data-pos-z"))
-        if x and y and z then
-            Spring.SetCameraTarget(x, y, z, 1)
-            return true
-        end
-        return false
+        return FocusCameraOnDeadCommander(element)
     end
 
     local unitID = tonumber(element:GetAttribute("data-unit-id"))
@@ -668,51 +724,11 @@ function widget:SelectConstruction(event)
     local isCompleted = element:GetAttribute("data-is-completed") == "true"
 
     if isCompleted and not unitID then
-
         if unitDefID and teamID then
-            selectedUnitsToHighlight = {}
-            local validUnitIDs = {}
-            local sumX, sumY, sumZ = 0, 0, 0
-            local count = 0
-            local unitList = completedByTeamAndDef[teamID] and completedByTeamAndDef[teamID][unitDefID]
-            if unitList then
-                local unitDef = UnitDefs[unitDefID]
-                local r, g, b = Spring.GetTeamColor(teamID)
-                local unitName = TrackedUnitsStore.GetUnitDisplayName(unitDefID) or "Unknown"
-                for _, checkUnitID in ipairs(unitList) do
-                    if Spring.ValidUnitID(checkUnitID) then
-                        table.insert(validUnitIDs, checkUnitID)
-                        local x, y, z = Spring.GetUnitPosition(checkUnitID)
-                        if x then
-                            selectedUnitsToHighlight[checkUnitID] = {
-                                x = x,
-                                y = y,
-                                z = z,
-                                radius = unitDef and unitDef.radius or 50,
-                                teamColor = {r, g, b},
-                                unitName = unitName
-                            }
-                            sumX, sumY, sumZ = sumX + x, sumY + y, sumZ + z
-                            count = count + 1
-                        end
-                    end
-                end
-            end
-
-            if count > 0 then
-                local centerX, centerY, centerZ = sumX / count, sumY / count, sumZ / count
-                Spring.SelectUnitArray(validUnitIDs)
-                Spring.SetCameraTarget(centerX, centerY, centerZ, 1)
-                return true
-            end
+            return SelectCompletedConstructionGroup(unitDefID, teamID)
         end
     elseif unitID and Spring.ValidUnitID(unitID) then
-        local x, y, z = Spring.GetUnitPosition(unitID)
-        Spring.SelectUnitArray({unitID})
-        if x then
-            Spring.SetCameraTarget(x, y, z, 1)
-        end
-        return true
+        return SelectLiveUnit(unitID)
     end
 
     return false
@@ -879,18 +895,9 @@ local function BuildInDiscoveryOrder(orderByTeam, teamID, dataMap)
     return result
 end
 
-function UpdateRMLuiData()
-    if not dm_handle then return end
-
-    SaveHoverMenuScrollPositions()
-
-    dm_handle.collapsed = collapsed
-    dm_handle.collapse_symbol = collapsed and "+" or "−"
-
-    local activeConstructions = GetCurrentConstructions()
-
-    UpdateCommanderRecords()
-
+-- Aggregates this frame's active-construction count/average progress per
+-- category, in the shape BuildCategoriesArray expects.
+local function BuildCategoryProgressData(activeConstructions)
     local categoryCounts = {
         economy = 0,
         combat = 0,
@@ -921,17 +928,24 @@ function UpdateRMLuiData()
             progress = stats.count > 0 and (stats.total / stats.count) or 0
         }
     end
+    return categoryData
+end
 
-    dm_handle.categories = BuildCategoriesArray(categoryData)
-
-    local teamGroups = {}
-    local totalConstructions = 0
-
+-- Refreshes activeConstructionRecordsByTeam in place from this frame's
+-- active constructions (a mark-and-sweep: everything is marked "removed"
+-- first, then this frame's constructions clear that flag on their record -
+-- see the knownActiveConstructionOrderByTeam comment for why records are
+-- mutated in place rather than rebuilt). Seeds a CreateTeamGroup entry in
+-- teamGroups for every team with a filtered-in active construction this
+-- frame. Returns the total active-construction count shown in the header.
+local function UpdateActiveConstructionRecords(activeConstructions, teamGroups)
     for _, teamRecords in pairs(activeConstructionRecordsByTeam) do
         for _, record in pairs(teamRecords) do
             record.removed = true
         end
     end
+
+    local totalConstructions = 0
 
     for _, data in ipairs(activeConstructions) do
         local unitCategory = GetUnitCategory(data.unitDefID)
@@ -973,6 +987,14 @@ function UpdateRMLuiData()
         end
     end
 
+    return totalConstructions
+end
+
+-- Seeds a CreateTeamGroup entry in teamGroups for every team that has
+-- completed constructions, a tracked commander, or has ever qualified for
+-- the list (knownTeamIDs) - even with no active constructions this frame -
+-- and copies completedRecordsByTeam into each group's completed_constructions.
+local function SeedRemainingTeamGroups(teamGroups)
     for teamID, records in pairs(completedRecordsByTeam) do
         if not teamGroups[teamID] then
             teamGroups[teamID] = CreateTeamGroup(teamID)
@@ -994,94 +1016,144 @@ function UpdateRMLuiData()
             teamGroups[teamID] = CreateTeamGroup(teamID)
         end
     end
+end
 
-    for teamID, teamData in pairs(teamGroups) do
-        teamData.active_constructions = BuildInDiscoveryOrder(knownActiveConstructionOrderByTeam, teamID, activeConstructionRecordsByTeam[teamID] or {})
+-- Finalizes teamData.active_constructions/total_count/has_active from
+-- activeConstructionRecordsByTeam, in the stable discovery order
+-- BuildInDiscoveryOrder maintains. Registers teamID in knownTeamIDs if it
+-- has any activity this frame. Returns the active count for callers that
+-- need it (avg progress).
+local function FinalizeTeamActivity(teamID, teamData)
+    teamData.active_constructions = BuildInDiscoveryOrder(knownActiveConstructionOrderByTeam, teamID, activeConstructionRecordsByTeam[teamID] or {})
 
-        local activeCount = 0
-        for _, construction in ipairs(teamData.active_constructions) do
-            if not construction.removed then
-                activeCount = activeCount + 1
-            end
+    local activeCount = 0
+    for _, construction in ipairs(teamData.active_constructions) do
+        if not construction.removed then
+            activeCount = activeCount + 1
         end
-        local completedCount = #teamData.completed_constructions
+    end
+    local completedCount = #teamData.completed_constructions
 
-        teamData.total_count = activeCount
-        teamData.completed_count = completedCount
-        teamData.has_active = activeCount > 0
-        teamData.has_completed = completedCount > 0
+    teamData.total_count = activeCount
+    teamData.completed_count = completedCount
+    teamData.has_active = activeCount > 0
+    teamData.has_completed = completedCount > 0
 
-        if teamData.has_active or teamData.has_completed then
-            knownTeamIDs[teamID] = true
-        end
+    if teamData.has_active or teamData.has_completed then
+        knownTeamIDs[teamID] = true
+    end
 
-        local commanderInfo = commanderRecordByTeam[teamID]
-        if commanderInfo then
-            teamData.has_commander = true
-            teamData.commander_id = commanderInfo.unit_id
-            teamData.commander_def_id = commanderInfo.unit_def_id
-            teamData.commander_health = commanderInfo.health_percent
-            teamData.commander_is_dead = commanderInfo.is_dead
-            teamData.commander_pos_x = commanderInfo.pos_x or 0
-            teamData.commander_pos_y = commanderInfo.pos_y or 0
-            teamData.commander_pos_z = commanderInfo.pos_z or 0
-        else
-            teamData.has_commander = false
-            teamData.commander_id = 0
-            teamData.commander_def_id = 0
-            teamData.commander_health = 0
-            teamData.commander_is_dead = false
-        end
+    return activeCount
+end
 
-        if activeCount > 0 then
-            teamData.avg_progress = teamData.total_progress / activeCount
-            teamData.avg_progress_percent = math.floor(teamData.avg_progress * 100)
-        else
-            teamData.avg_progress = 0
-            teamData.avg_progress_percent = 0
-        end
+-- Copies teamID's tracked-commander snapshot (health/position/dead state)
+-- onto teamData, or zeroes it out if the team has no tracked commander.
+local function FinalizeCommanderInfo(teamID, teamData)
+    local commanderInfo = commanderRecordByTeam[teamID]
+    if commanderInfo then
+        teamData.has_commander = true
+        teamData.commander_id = commanderInfo.unit_id
+        teamData.commander_def_id = commanderInfo.unit_def_id
+        teamData.commander_health = commanderInfo.health_percent
+        teamData.commander_is_dead = commanderInfo.is_dead
+        teamData.commander_pos_x = commanderInfo.pos_x or 0
+        teamData.commander_pos_y = commanderInfo.pos_y or 0
+        teamData.commander_pos_z = commanderInfo.pos_z or 0
+    else
+        teamData.has_commander = false
+        teamData.commander_id = 0
+        teamData.commander_def_id = 0
+        teamData.commander_health = 0
+        teamData.commander_is_dead = false
+    end
+end
 
-        teamData.avg_progress_squares = PROGRESS_SQUARES_CACHE[math.floor(teamData.avg_progress_percent / 10)]
+-- Computes teamData's average active-construction progress (bar + squares)
+-- and the per-unit-type icon counts shown in the collapsed team row.
+local function FinalizeProgressAndIcons(teamID, teamData, activeCount)
+    if activeCount > 0 then
+        teamData.avg_progress = teamData.total_progress / activeCount
+        teamData.avg_progress_percent = math.floor(teamData.avg_progress * 100)
+    else
+        teamData.avg_progress = 0
+        teamData.avg_progress_percent = 0
+    end
 
-        local iconMap = {}
-        for _, construction in ipairs(teamData.active_constructions) do
-            if not construction.removed then
-                local key = construction.unit_def_id or 0
-                if key ~= 0 and not iconMap[key] then
-                    iconMap[key] = {
-                        unit_def_id = construction.unit_def_id or 0,
-                        icon_path = construction.icon_path or "",
-                        count = 0
-                    }
-                end
-                if key ~= 0 then
-                    iconMap[key].count = iconMap[key].count + 1
-                end
-            end
-        end
+    teamData.avg_progress_squares = PROGRESS_SQUARES_CACHE[math.floor(teamData.avg_progress_percent / 10)]
 
-        teamData.aggregated_icons = BuildInDiscoveryOrder(knownIconOrderByTeam, teamID, iconMap)
-
-        table.sort(teamData.completed_constructions, function(a, b)
-            return a.completion_time > b.completion_time
-        end)
-
-        local uniqueCompletedMap = {}
-        for _, completed in ipairs(teamData.completed_constructions) do
-            local key = completed.unit_def_id or 0
-            if key ~= 0 and not uniqueCompletedMap[key] then
-                uniqueCompletedMap[key] = {
-                    unit_def_id = completed.unit_def_id or 0,
-                    unit_name = completed.unit_name or "Unknown",
+    local iconMap = {}
+    for _, construction in ipairs(teamData.active_constructions) do
+        if not construction.removed then
+            local key = construction.unit_def_id or 0
+            if key ~= 0 and not iconMap[key] then
+                iconMap[key] = {
+                    unit_def_id = construction.unit_def_id or 0,
+                    icon_path = construction.icon_path or "",
                     count = 0
                 }
             end
             if key ~= 0 then
-                uniqueCompletedMap[key].count = uniqueCompletedMap[key].count + 1
+                iconMap[key].count = iconMap[key].count + 1
             end
         end
+    end
 
-        teamData.unique_completed = BuildInDiscoveryOrder(knownUniqueCompletedOrderByTeam, teamID, uniqueCompletedMap)
+    teamData.aggregated_icons = BuildInDiscoveryOrder(knownIconOrderByTeam, teamID, iconMap)
+end
+
+-- Sorts teamData's completed constructions newest-first and rebuilds the
+-- unique_completed summary (one entry per unit type, with a count) in
+-- stable discovery order.
+local function FinalizeCompletedConstructions(teamID, teamData)
+    table.sort(teamData.completed_constructions, function(a, b)
+        return a.completion_time > b.completion_time
+    end)
+
+    local uniqueCompletedMap = {}
+    for _, completed in ipairs(teamData.completed_constructions) do
+        local key = completed.unit_def_id or 0
+        if key ~= 0 and not uniqueCompletedMap[key] then
+            uniqueCompletedMap[key] = {
+                unit_def_id = completed.unit_def_id or 0,
+                unit_name = completed.unit_name or "Unknown",
+                count = 0
+            }
+        end
+        if key ~= 0 then
+            uniqueCompletedMap[key].count = uniqueCompletedMap[key].count + 1
+        end
+    end
+
+    teamData.unique_completed = BuildInDiscoveryOrder(knownUniqueCompletedOrderByTeam, teamID, uniqueCompletedMap)
+end
+
+local function FinalizeTeamGroup(teamID, teamData)
+    local activeCount = FinalizeTeamActivity(teamID, teamData)
+    FinalizeCommanderInfo(teamID, teamData)
+    FinalizeProgressAndIcons(teamID, teamData, activeCount)
+    FinalizeCompletedConstructions(teamID, teamData)
+end
+
+function UpdateRMLuiData()
+    if not dm_handle then return end
+
+    SaveHoverMenuScrollPositions()
+
+    dm_handle.collapsed = collapsed
+    dm_handle.collapse_symbol = collapsed and "+" or "−"
+
+    local activeConstructions = GetCurrentConstructions()
+
+    UpdateCommanderRecords()
+
+    dm_handle.categories = BuildCategoriesArray(BuildCategoryProgressData(activeConstructions))
+
+    local teamGroups = {}
+    local totalConstructions = UpdateActiveConstructionRecords(activeConstructions, teamGroups)
+    SeedRemainingTeamGroups(teamGroups)
+
+    for teamID, teamData in pairs(teamGroups) do
+        FinalizeTeamGroup(teamID, teamData)
     end
 
     local teamsArray = {}
@@ -1174,11 +1246,11 @@ function widget:SelectionChanged(selectedUnits)
     selectedUnitsToHighlight = {}
 end
 
-function widget:DrawScreen()
-    if Spring.IsGUIHidden() or next(selectedUnitsToHighlight) == nil then
-        return
-    end
-
+-- Gathers screen-space positions for every currently-selected highlighted
+-- unit that's still valid and on-screen (sz < 1). Returns nil if there's
+-- nothing drawable this frame (e.g. everything highlighted died or is
+-- off-screen).
+local function GatherHighlightRenderData()
     local teamColor = nil
     local unitName = ""
     local unitCount = 0
@@ -1202,68 +1274,93 @@ function widget:DrawScreen()
         end
     end
 
-    if teamColor and unitCount > 0 and #screenPositions > 0 then
-        local avgSx, avgSy = 0, 0
-        for _, pos in ipairs(screenPositions) do
-            avgSx = avgSx + pos.sx
-            avgSy = avgSy + pos.sy
-        end
-        avgSx = avgSx / #screenPositions
-        avgSy = avgSy / #screenPositions
-
-        local billboardOffsetY = 200
-        avgSy = avgSy + billboardOffsetY
-
-        gl.LineWidth(2)
-        gl.Color(teamColor[1], teamColor[2], teamColor[3], 0.5)
-        for _, unit in ipairs(units) do
-            gl.BeginEnd(GL.LINES, function()
-                gl.Vertex(avgSx, avgSy)
-                gl.Vertex(unit.sx, unit.sy)
-            end)
-        end
-
-        gl.LineWidth(2)
-        gl.Color(teamColor[1], teamColor[2], teamColor[3], 0.8)
-        for _, unit in ipairs(units) do
-            local radius = 8
-            gl.BeginEnd(GL.LINE_LOOP, function()
-                for i = 0, 15 do
-                    local angle = (i / 16) * math.pi * 2
-                    gl.Vertex(unit.sx + math.cos(angle) * radius, unit.sy + math.sin(angle) * radius)
-                end
-            end)
-        end
-
-        local fontSize = 18
-        local quantityText = tostring(unitCount)
-        local padding = 30
-
-        local nameWidth = #unitName * fontSize * 0.6
-        local qtyWidth = #quantityText * (fontSize + 4) * 0.6
-        local panelWidth = math.max(nameWidth, qtyWidth) + padding * 2
-        panelWidth = math.max(panelWidth, 180)
-        local panelHeight = 95
-
-        local px = avgSx - panelWidth/2
-        local py = avgSy - panelHeight/2
-
-        gl.Color(0.0, 0.0, 0.0, 0.9)
-        gl.Rect(px, py, px + panelWidth, py + panelHeight)
-
-        local borderWidth = 4
-        gl.Color(teamColor[1], teamColor[2], teamColor[3], 0.95)
-        gl.Rect(px, py, px + borderWidth, py + panelHeight)
-
-        gl.Color(1, 1, 1, 1)
-        gl.Text(unitName, avgSx, avgSy + 18, fontSize, "cvO")
-
-        local qtySize = fontSize + 6
-        gl.Color(teamColor[1] * 1.2, teamColor[2] * 1.2, teamColor[3] * 1.2, 1.0)
-        gl.Text(quantityText, avgSx, avgSy - 20, qtySize, "cvO")
-
-        gl.LineWidth(1)
+    if not teamColor or unitCount == 0 or #screenPositions == 0 then
+        return nil
     end
+
+    return teamColor, unitName, unitCount, units, screenPositions
+end
+
+-- Draws the lines from the label anchor to each highlighted unit, plus a
+-- circle marker around each unit.
+local function DrawHighlightConnectorsAndCircles(units, avgSx, avgSy, teamColor)
+    gl.LineWidth(2)
+    gl.Color(teamColor[1], teamColor[2], teamColor[3], 0.5)
+    for _, unit in ipairs(units) do
+        gl.BeginEnd(GL.LINES, function()
+            gl.Vertex(avgSx, avgSy)
+            gl.Vertex(unit.sx, unit.sy)
+        end)
+    end
+
+    gl.LineWidth(2)
+    gl.Color(teamColor[1], teamColor[2], teamColor[3], 0.8)
+    for _, unit in ipairs(units) do
+        local radius = 8
+        gl.BeginEnd(GL.LINE_LOOP, function()
+            for i = 0, 15 do
+                local angle = (i / 16) * math.pi * 2
+                gl.Vertex(unit.sx + math.cos(angle) * radius, unit.sy + math.sin(angle) * radius)
+            end
+        end)
+    end
+end
+
+-- Draws the unit-name/quantity label panel centered at (avgSx, avgSy).
+local function DrawHighlightInfoPanel(avgSx, avgSy, teamColor, unitName, unitCount)
+    local fontSize = 18
+    local quantityText = tostring(unitCount)
+    local padding = 30
+
+    local nameWidth = #unitName * fontSize * 0.6
+    local qtyWidth = #quantityText * (fontSize + 4) * 0.6
+    local panelWidth = math.max(nameWidth, qtyWidth) + padding * 2
+    panelWidth = math.max(panelWidth, 180)
+    local panelHeight = 95
+
+    local px = avgSx - panelWidth/2
+    local py = avgSy - panelHeight/2
+
+    gl.Color(0.0, 0.0, 0.0, 0.9)
+    gl.Rect(px, py, px + panelWidth, py + panelHeight)
+
+    local borderWidth = 4
+    gl.Color(teamColor[1], teamColor[2], teamColor[3], 0.95)
+    gl.Rect(px, py, px + borderWidth, py + panelHeight)
+
+    gl.Color(1, 1, 1, 1)
+    gl.Text(unitName, avgSx, avgSy + 18, fontSize, "cvO")
+
+    local qtySize = fontSize + 6
+    gl.Color(teamColor[1] * 1.2, teamColor[2] * 1.2, teamColor[3] * 1.2, 1.0)
+    gl.Text(quantityText, avgSx, avgSy - 20, qtySize, "cvO")
+end
+
+function widget:DrawScreen()
+    if Spring.IsGUIHidden() or next(selectedUnitsToHighlight) == nil then
+        return
+    end
+
+    local teamColor, unitName, unitCount, units, screenPositions = GatherHighlightRenderData()
+    if not teamColor then
+        return
+    end
+
+    local avgSx, avgSy = 0, 0
+    for _, pos in ipairs(screenPositions) do
+        avgSx = avgSx + pos.sx
+        avgSy = avgSy + pos.sy
+    end
+    avgSx = avgSx / #screenPositions
+    avgSy = avgSy / #screenPositions
+
+    local billboardOffsetY = 200
+    avgSy = avgSy + billboardOffsetY
+
+    DrawHighlightConnectorsAndCircles(units, avgSx, avgSy, teamColor)
+    DrawHighlightInfoPanel(avgSx, avgSy, teamColor, unitName, unitCount)
+
+    gl.LineWidth(1)
 end
 
 function widget:Shutdown()
