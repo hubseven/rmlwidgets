@@ -1,10 +1,4 @@
--- Minimal fake Spring/RmlUi/VFS/gl environment so the widget's real .lua
--- files can be loaded and driven outside the BAR engine. Only implements
--- what strategic_construction_tracker.lua and tracked_units_store.lua
--- actually call. Runs under system Lua 5.3 (the engine embeds a Lua 5.1
--- fork with no standalone binary on this machine) -- fine for the
--- algorithmic/structural issues these tests target, not a source of
--- version-quirk false positives/negatives here.
+-- Fake Spring/RmlUi/VFS/gl environment. Runs the real widget files without the BAR engine.
 local M = {}
 
 local realOpen = io.open
@@ -38,9 +32,7 @@ local function redirectPath(path)
     return state.ioRedirectTo .. path:sub(idx + #state.ioRedirectFrom)
 end
 
--- Installs all mocked globals. Call once per process before loading any
--- widget file; call M.reset() between independent widget instances within
--- the same process.
+-- Call once per process before loading a widget file. Call M.reset() between widget instances.
 function M.install()
     state = newState()
 
@@ -193,12 +185,9 @@ function M.install()
     _G.WG = {}
 end
 
--- Point every access to a "luaui/rmlwidgets/strategic_construction_tracker"
--- relative path (real or probed-prefix form) at toDir instead, so
--- widget:Initialize's on-disk probing and tracked_units_store.lua's file
--- I/O never touch this repo's actual files.
+-- Sends widget file I/O to toDir instead of the real repo path.
 function M.setIORedirect(toDir)
-    state.ioRedirectFrom = "luaui/rmlwidgets/strategic_construction_tracker"
+    state.ioRedirectFrom = "LuaUI/RmlWidgets/strategic_construction_tracker"
     state.ioRedirectTo = toDir
 end
 

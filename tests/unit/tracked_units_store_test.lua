@@ -1,9 +1,4 @@
--- Correctness tests for modules/tracked_units_store.lua, loaded directly
--- (not through the full widget) since Store.Configure() takes a literal IO
--- directory, so no path-redirect trickery is needed here -- each test just
--- points it at a fresh real temp dir.
---
--- Run from the repo root: lua5.3 tests/unit/tracked_units_store_test.lua
+-- Tests for modules/tracked_units_store.lua. Run: lua5.3 tests/unit/tracked_units_store_test.lua
 local SpringMock = dofile("tests/mocks/spring_env.lua")
 local Fixture = dofile("tests/support/unit_defs_fixture.lua")
 local A = dofile("tests/support/asserts.lua")
@@ -18,7 +13,7 @@ local function newTempDir()
     return dir
 end
 
--- Returns a freshly loaded Store module plus its backing temp dir.
+-- Returns a fresh Store plus its temp dir.
 local function newStore(opts)
     opts = opts or {}
     SpringMock.install()
@@ -83,9 +78,7 @@ A.test("TogglePreset adds and removes its whole unit list", function()
     local Store = newStore()
     A.assertTrue(Store.IsTracked("armsilo"), "NUKES units should be tracked via default seeding")
 
-    -- A fresh store has no enabled_presets.txt yet, so the manage-panel
-    -- checkbox starts unchecked even though its units are already tracked
-    -- by the engine-derived default seed.
+    -- Fresh store has no enabled_presets.txt, so the checkbox starts unchecked.
     local nukesEnabled
     for _, p in ipairs(Store.BuildPresetsArray()) do
         if p.name == "NUKES" then nukesEnabled = p.enabled end
@@ -119,9 +112,7 @@ A.test("SearchUnitDefs stays correct and fast against a 10k+ UnitDefs table", fu
     Fixture.addSyntheticDefs(UnitDefs, UnitDefNames, 10000)
     local Store = newStore({ unitDefs = UnitDefs, unitDefNames = UnitDefNames })
 
-    -- SearchUnitDefs only surfaces units NOT already tracked (it backs the
-    -- "add a unit" panel) -- synthetic defs are never tracked, so this
-    -- checks both correctness and speed against the full 10k+ table.
+    -- SearchUnitDefs only returns units not already tracked.
     local t0 = os.clock()
     local synthResults = Store.SearchUnitDefs("synthunit1234")
     local dt = os.clock() - t0

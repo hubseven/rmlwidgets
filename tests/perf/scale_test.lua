@@ -1,14 +1,4 @@
--- Test A -- concurrent scale.
---
--- Baseline: how does one full update cycle cost as a function of units
--- CONCURRENTLY under construction at once, with zero completion/churn
--- history behind them? This isolates "is raw concurrent scale fine" from
--- the cumulative-history growth tested in completed_growth_test.lua and
--- active_construction_churn_test.lua -- if this test passes but those fail,
--- it confirms the defect is specifically about unbounded history, not
--- concurrent unit count.
---
--- Run from the repo root: lua5.3 tests/perf/scale_test.lua
+-- Test A: does update cost scale okay with more units under construction at once? Run: lua5.3 tests/perf/scale_test.lua
 local Harness = dofile("tests/support/harness.lua")
 local A = dofile("tests/support/asserts.lua")
 local SpringMock = Harness.SpringMock
@@ -38,9 +28,7 @@ A.test("update-cycle cost scales ~linearly with concurrent active-construction c
         print(string.format("    concurrent=%-6d avg update-cycle ms=%.3f", n, timings[n] * 1000))
     end
 
-    -- Generous bound: a 10x concurrent-count increase should cost at most
-    -- ~20x more time. Catches an O(n^2) regression while tolerating normal
-    -- O(n) / O(n log n) constant-factor noise on a shared dev machine.
+    -- 10x more units should cost at most ~20x more time.
     local ratio = timings[10000] / math.max(timings[1000], 1e-6)
     print(string.format("    ratio time(10000)/time(1000) = %.2fx for a 10x count increase", ratio))
     A.assertTrue(ratio < 20, "expected roughly linear scaling, got " .. tostring(ratio) .. "x for a 10x count increase")

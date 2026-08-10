@@ -1,19 +1,5 @@
 #!/usr/bin/env bash
-# Runs every Layer-1 Lua test (tests/unit/*_test.lua, tests/perf/*_test.lua)
-# under the system `lua5.3` interpreter and prints a pass/fail summary.
-#
-# No BAR install or engine is required -- these drive the widget's real
-# .lua files against a mocked Spring/RmlUi/VFS environment (see
-# tests/mocks/spring_env.lua). Zero external dependencies: no busted or
-# luarocks are installed on this machine, so this is a small hand-rolled
-# runner instead (see tests/support/asserts.lua).
-#
-# Caveat: the real BAR/Recoil engine embeds a Lua 5.1 fork with no
-# standalone binary available here, so these run under PUC-Lua 5.3 instead.
-# That's fine for what these tests target -- algorithmic/structural issues
-# (unbounded array growth, O(n log n) sort cost per tick) -- not Lua-version
-# quirks.
-#
+# Runs all tests/unit and tests/perf .lua files with lua5.3, no BAR engine needed.
 # Usage: tests/run_lua_tests.sh [--perf-only|--unit-only]
 set -u
 cd "$(dirname "$0")/.."

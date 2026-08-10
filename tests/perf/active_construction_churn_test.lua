@@ -1,25 +1,5 @@
--- Test C -- cumulative active-construction churn growth (targets suspected
--- leak #2).
---
--- knownActiveConstructionOrderByTeam (via BuildInDiscoveryOrder,
--- strategic_construction_tracker.lua) is keyed per building *instance*
--- (unitID), unlike the icon/unique-completed order arrays which are keyed
--- per building *type* and so stay bounded to the tracked-unit roster. It's
--- scanned in full (a "seen" dedup pass plus a filter pass) every single
--- update tick and never shrinks, even after a building is destroyed -- so
--- cost should grow with the total number of tracked buildings ever
--- constructed over a match, not the number currently under construction.
---
--- This test holds concurrent active-construction count constant (50)
--- throughout, replacing one at a time (destroy + create) to grow only the
--- cumulative distinct-unitID churn count, isolating this mechanism from
--- general concurrent-scale cost (see scale_test.lua) and from the
--- completed-list leak (see completed_growth_test.lua).
---
--- Expected to FAIL against current code -- that's the point: it's a
--- reproduction test quantifying a known issue, pending a follow-up fix.
---
--- Run from the repo root: lua5.3 tests/perf/active_construction_churn_test.lua
+-- Test C: does cost grow with total build/destroy churn, even with concurrent count fixed? Should fail (known bug).
+-- Run: lua5.3 tests/perf/active_construction_churn_test.lua
 local Harness = dofile("tests/support/harness.lua")
 local A = dofile("tests/support/asserts.lua")
 local SpringMock = Harness.SpringMock
@@ -71,12 +51,7 @@ A.test("update-cycle cost stays bounded as cumulative construction churn grows, 
             cumulative, CONCURRENT, timings[cumulative] * 1000))
     end
 
-    -- Concurrent active-construction count is exactly 50 at every
-    -- checkpoint. If cost were bounded by current activity (as it should
-    -- be), 6000 cumulative churn events vs. 0 should barely move the
-    -- per-tick cost. A modest allowance (6x) is given for legitimate
-    -- bookkeeping; anything past that reflects knownActiveConstructionOrderByTeam
-    -- growing forever and being rescanned in full every tick.
+    -- Concurrent count stays 50 the whole time, so cost should stay near-flat. Allow up to 6x.
     local ratio = timings[6000] / math.max(timings[0], 1e-6)
     print(string.format("    ratio time(6000 churn)/time(0 churn) = %.2fx with concurrent count constant", ratio))
     A.assertTrue(ratio < 6,

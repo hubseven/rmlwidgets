@@ -5,12 +5,7 @@ end
 local widget = widget
 local WIDGET_NAME = "Strategic Construction Tracker"
 local MODEL_NAME = "strategic_construction_tracker"
--- Case must match BAR's own luaui/barwidgets.lua exactly: it does
--- `RML_WIDGET_DIRNAME = LUAUI_DIRNAME .. 'RmlWidgets/'` (confirmed by
--- reading the shipped source), and VFS.Include below is case-sensitive --
--- a mismatch here fails with "File not seen by VFS" and crashes this
--- whole file at load time (before widget:GetInfo() ever runs), which
--- silently prevented the widget from being discovered at all.
+-- Case must match BAR's real folder name: LuaUI/RmlWidgets.
 local WIDGET_DIR = "LuaUI/RmlWidgets/strategic_construction_tracker"
 local RML_PATH = WIDGET_DIR .. "/strategic_construction_tracker.rml"
 local UPDATE_FREQUENCY = 30

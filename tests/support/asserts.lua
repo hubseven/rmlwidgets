@@ -1,5 +1,4 @@
--- Zero-dependency test registration/assertion helpers (no busted/luarocks
--- available on this machine -- see tests/run_lua_tests.sh header).
+-- Simple test/assert helpers, no external library needed.
 local M = {}
 
 local passCount = 0

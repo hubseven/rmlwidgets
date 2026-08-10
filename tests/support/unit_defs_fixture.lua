@@ -1,7 +1,4 @@
--- Builds a synthetic UnitDefs/UnitDefNames table from this repo's own
--- tracked_units.txt/presets.txt, so tests exercise real production unit
--- names and the same customParams.unitgroup/techlevel category-mapping
--- logic as strategic_construction_tracker.lua's BuildCategoryMappings.
+-- Builds fake UnitDefs from this repo's own tracked_units.txt/presets.txt.
 local Fixture = {}
 
 local function readNames(path)
@@ -86,8 +83,7 @@ function Fixture.build(repoRoot)
     return UnitDefs, UnitDefNames, names
 end
 
--- Adds `count` extra, non-tracked synthetic defs (unrelated names) in place,
--- for search/index scale tests that need a large overall UnitDefs table.
+-- Adds count extra non-tracked defs, for scale tests.
 function Fixture.addSyntheticDefs(UnitDefs, UnitDefNames, count, prefix)
     prefix = prefix or "synthunit"
     local base = 500000

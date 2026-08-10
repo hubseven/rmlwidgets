@@ -1,7 +1,4 @@
--- Loads the real widget files into the mocked environment and drives them
--- purely through their public widget:* callback API -- no production code
--- is modified or peeked into directly. Assumes the process cwd is the repo
--- root (tests/run_lua_tests.sh and every test file cd there first).
+-- Loads the real widget files and drives them through widget:* callbacks. Assumes cwd is repo root.
 local REPO_ROOT = "."
 
 local SpringMock = dofile(REPO_ROOT .. "/tests/mocks/spring_env.lua")
@@ -13,9 +10,7 @@ local Harness = {}
 Harness.SpringMock = SpringMock
 Harness.Fixture = Fixture
 
--- Full update-tick cadence: strategic_construction_tracker.lua's
--- UPDATE_FREQUENCY local (GameFrame calls per UpdateRMLuiData refresh at
--- normal game speed). Kept in sync by hand since it's not exported.
+-- Matches the widget's own UPDATE_FREQUENCY. Kept in sync by hand.
 Harness.UPDATE_FREQUENCY = 30
 
 local tmpDirCounter = 0
@@ -28,9 +23,7 @@ local function makeTempDir()
     return dir
 end
 
--- opts:
---   unitDefs, unitDefNames: override the default real-tracked-units fixture
---   extraSyntheticDefs: number of extra non-tracked defs to add
+-- opts.unitDefs/unitDefNames override the fixture; opts.extraSyntheticDefs adds N filler defs.
 function Harness.newWidget(opts)
     opts = opts or {}
 

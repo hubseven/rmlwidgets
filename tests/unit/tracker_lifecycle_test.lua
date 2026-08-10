@@ -1,9 +1,4 @@
--- Correctness tests for strategic_construction_tracker.lua, driven entirely
--- through the widget's public callback API (widget:Initialize/UnitCreated/
--- UnitDestroyed/GameFrame) against the mocked environment. No production
--- code is modified or inspected beyond what OpenDataModel hands back.
---
--- Run from the repo root: lua5.3 tests/unit/tracker_lifecycle_test.lua
+-- Tests for the tracker widget. Run: lua5.3 tests/unit/tracker_lifecycle_test.lua
 local Harness = dofile("tests/support/harness.lua")
 local A = dofile("tests/support/asserts.lua")
 local SpringMock = Harness.SpringMock
@@ -128,8 +123,7 @@ A.test("commander tracking follows the trackCommanders setting", function()
     }
     UnitDefNames["synthcom"] = UnitDefs[9999]
 
-    -- widget:Initialize() already ran with the original UnitDefs table; swap
-    -- the live global tables so lookups made from here on see the commander def.
+    -- Swap the global tables so lookups after this see the commander def.
     _G.UnitDefs, _G.UnitDefNames = UnitDefs, UnitDefNames
 
     SpringMock.spawnUnit(1, fusID(), 7, 0.5) -- gives the team an entry to display
