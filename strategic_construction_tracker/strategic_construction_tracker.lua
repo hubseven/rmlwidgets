@@ -128,12 +128,24 @@ local completedByTeamAndDef = {}
 
 local completedRecordsByTeam = {}
 
+-- Caches for teamData.completed_constructions/unique_completed, so an
+-- Update() tick with no new completions or destructions since the last one
+-- reuses last tick's built arrays instead of re-deriving them from
+-- completedRecordsByTeam (unbounded by cumulative completed count either
+-- way, but still O(current count) per rebuild -- not worth doing when
+-- nothing changed). completedDirtyByTeam is set wherever
+-- completedRecordsByTeam[teamID] is mutated, and cleared once rebuilt.
+local completedDirtyByTeam = {}
+local cachedCompletedConstructionsByTeam = {}
+local cachedUniqueCompletedByTeam = {}
+
 local commanderRecordByTeam = {}
 
 local knownTeamIDs = {}
 
 local knownIconOrderByTeam = {}
 local knownUniqueCompletedOrderByTeam = {}
+local knownCompletedOrderByTeam = {}
 
 local knownActiveConstructionOrderByTeam = {}
 
@@ -313,10 +325,14 @@ local function RebuildTrackingTables()
     completedConstructionsHistory = {}
     completedByTeamAndDef = {}
     completedRecordsByTeam = {}
+    completedDirtyByTeam = {}
+    cachedCompletedConstructionsByTeam = {}
+    cachedUniqueCompletedByTeam = {}
     commanderRecordByTeam = {}
     knownTeamIDs = {}
     knownIconOrderByTeam = {}
     knownUniqueCompletedOrderByTeam = {}
+    knownCompletedOrderByTeam = {}
     knownActiveConstructionOrderByTeam = {}
     activeConstructionRecordsByTeam = {}
     InitializeTrackingTables()
@@ -798,6 +814,7 @@ local function GetCurrentConstructions()
                         pos_y = data.y,
                         pos_z = data.z
                     }
+                    completedDirtyByTeam[tID] = true
 
                     trackedConstructions[unitID] = nil
                 end
@@ -869,29 +886,51 @@ local function CreateTeamGroup(teamID)
     }
 end
 
-local function BuildInDiscoveryOrder(orderByTeam, teamID, dataMap)
+-- Rebuilds orderByTeam[teamID] in place, dropping any key whose source data is
+-- gone (completed/destroyed) before folding in newly-discovered keys, so the
+-- list stays bounded by the current count instead of growing with every key
+-- ever seen across the match. New keys are appended (stable discovery order)
+-- unless prependNew is set, in which case they go first -- used for the
+-- completed-constructions list, where a newly-completed batch always has the
+-- newest completion_time and this avoids an every-tick full re-sort to get
+-- newest-first order.
+local function BuildInDiscoveryOrder(orderByTeam, teamID, dataMap, prependNew)
     local order = orderByTeam[teamID]
     if not order then
         order = {}
         orderByTeam[teamID] = order
     end
 
+    local kept = {}
     local seen = {}
     for _, key in ipairs(order) do
-        seen[key] = true
-    end
-    for key in pairs(dataMap) do
-        if not seen[key] then
-            table.insert(order, key)
+        if dataMap[key] and not seen[key] then
+            table.insert(kept, key)
             seen[key] = true
         end
     end
 
-    local result = {}
-    for _, key in ipairs(order) do
-        if dataMap[key] then
-            table.insert(result, dataMap[key])
+    local newKeys = {}
+    for key in pairs(dataMap) do
+        if not seen[key] then
+            table.insert(newKeys, key)
+            seen[key] = true
         end
+    end
+
+    local rebuilt
+    if prependNew then
+        rebuilt = newKeys
+        for _, key in ipairs(kept) do table.insert(rebuilt, key) end
+    else
+        rebuilt = kept
+        for _, key in ipairs(newKeys) do table.insert(rebuilt, key) end
+    end
+    orderByTeam[teamID] = rebuilt
+
+    local result = {}
+    for _, key in ipairs(rebuilt) do
+        table.insert(result, dataMap[key])
     end
     return result
 end
@@ -932,19 +971,15 @@ local function BuildCategoryProgressData(activeConstructions)
     return categoryData
 end
 
--- Refreshes activeConstructionRecordsByTeam in place from this frame's
--- active constructions (a mark-and-sweep: everything is marked "removed"
--- first, then this frame's constructions clear that flag on their record -
--- see the knownActiveConstructionOrderByTeam comment for why records are
--- mutated in place rather than rebuilt). Seeds a CreateTeamGroup entry in
--- teamGroups for every team with a filtered-in active construction this
--- frame. Returns the total active-construction count shown in the header.
+-- Refreshes activeConstructionRecordsByTeam in place from this frame's active
+-- constructions: a mark-and-sweep that deletes any record not refreshed this
+-- frame (completed or destroyed), so the table stays bounded by current
+-- active count instead of growing with every construction ever started.
+-- Seeds a CreateTeamGroup entry in teamGroups for every team with a
+-- filtered-in active construction this frame. Returns the total
+-- active-construction count shown in the header.
 local function UpdateActiveConstructionRecords(activeConstructions, teamGroups)
-    for _, teamRecords in pairs(activeConstructionRecordsByTeam) do
-        for _, record in pairs(teamRecords) do
-            record.removed = true
-        end
-    end
+    local seenThisFrame = {}
 
     local totalConstructions = 0
 
@@ -982,9 +1017,20 @@ local function UpdateActiveConstructionRecords(activeConstructions, teamGroups)
             record.progress_percent = progressPercent or 0
             record.progress_squares = PROGRESS_SQUARES_CACHE[math.floor(progressPercent / 10)]
             record.is_completed = false
-            record.removed = false
+
+            if not seenThisFrame[data.team] then seenThisFrame[data.team] = {} end
+            seenThisFrame[data.team][data.unitID] = true
 
             teamGroups[data.team].total_progress = teamGroups[data.team].total_progress + data.buildProgress
+        end
+    end
+
+    for teamID, teamRecords in pairs(activeConstructionRecordsByTeam) do
+        local seen = seenThisFrame[teamID]
+        for unitID in pairs(teamRecords) do
+            if not (seen and seen[unitID]) then
+                teamRecords[unitID] = nil
+            end
         end
     end
 
@@ -993,16 +1039,13 @@ end
 
 -- Seeds a CreateTeamGroup entry in teamGroups for every team that has
 -- completed constructions, a tracked commander, or has ever qualified for
--- the list (knownTeamIDs) - even with no active constructions this frame -
--- and copies completedRecordsByTeam into each group's completed_constructions.
+-- the list (knownTeamIDs) - even with no active constructions this frame.
+-- completed_constructions itself is filled in later by
+-- FinalizeCompletedConstructions.
 local function SeedRemainingTeamGroups(teamGroups)
-    for teamID, records in pairs(completedRecordsByTeam) do
+    for teamID in pairs(completedRecordsByTeam) do
         if not teamGroups[teamID] then
             teamGroups[teamID] = CreateTeamGroup(teamID)
-        end
-
-        for _, record in pairs(records) do
-            table.insert(teamGroups[teamID].completed_constructions, record)
         end
     end
 
@@ -1027,12 +1070,7 @@ end
 local function FinalizeTeamActivity(teamID, teamData)
     teamData.active_constructions = BuildInDiscoveryOrder(knownActiveConstructionOrderByTeam, teamID, activeConstructionRecordsByTeam[teamID] or {})
 
-    local activeCount = 0
-    for _, construction in ipairs(teamData.active_constructions) do
-        if not construction.removed then
-            activeCount = activeCount + 1
-        end
-    end
+    local activeCount = #teamData.active_constructions
     local completedCount = #teamData.completed_constructions
 
     teamData.total_count = activeCount
@@ -1084,55 +1122,63 @@ local function FinalizeProgressAndIcons(teamID, teamData, activeCount)
 
     local iconMap = {}
     for _, construction in ipairs(teamData.active_constructions) do
-        if not construction.removed then
-            local key = construction.unit_def_id or 0
-            if key ~= 0 and not iconMap[key] then
-                iconMap[key] = {
-                    unit_def_id = construction.unit_def_id or 0,
-                    icon_path = construction.icon_path or "",
-                    count = 0
-                }
-            end
-            if key ~= 0 then
-                iconMap[key].count = iconMap[key].count + 1
-            end
+        local key = construction.unit_def_id or 0
+        if key ~= 0 and not iconMap[key] then
+            iconMap[key] = {
+                unit_def_id = construction.unit_def_id or 0,
+                icon_path = construction.icon_path or "",
+                count = 0
+            }
+        end
+        if key ~= 0 then
+            iconMap[key].count = iconMap[key].count + 1
         end
     end
 
     teamData.aggregated_icons = BuildInDiscoveryOrder(knownIconOrderByTeam, teamID, iconMap)
 end
 
--- Sorts teamData's completed constructions newest-first and rebuilds the
--- unique_completed summary (one entry per unit type, with a count) in
--- stable discovery order.
+-- Assigns teamData.completed_constructions/unique_completed from the cache,
+-- rebuilding first if completedRecordsByTeam[teamID] changed since the last
+-- rebuild (completedDirtyByTeam). completed_constructions is kept
+-- newest-first via knownCompletedOrderByTeam's prepend-new-keys order --
+-- new completions always have the newest completion_time, so prepending
+-- keeps it correctly ordered without ever sorting. Skipping the rebuild
+-- entirely on an unchanged tick is what keeps update-cycle cost independent
+-- of total cumulative completed count, not just the ordering trick alone.
 local function FinalizeCompletedConstructions(teamID, teamData)
-    table.sort(teamData.completed_constructions, function(a, b)
-        return a.completion_time > b.completion_time
-    end)
+    if completedDirtyByTeam[teamID] or not cachedCompletedConstructionsByTeam[teamID] then
+        local completedConstructions = BuildInDiscoveryOrder(knownCompletedOrderByTeam, teamID, completedRecordsByTeam[teamID] or {}, true)
 
-    local uniqueCompletedMap = {}
-    for _, completed in ipairs(teamData.completed_constructions) do
-        local key = completed.unit_def_id or 0
-        if key ~= 0 and not uniqueCompletedMap[key] then
-            uniqueCompletedMap[key] = {
-                unit_def_id = completed.unit_def_id or 0,
-                unit_name = completed.unit_name or "Unknown",
-                count = 0
-            }
+        local uniqueCompletedMap = {}
+        for _, completed in ipairs(completedConstructions) do
+            local key = completed.unit_def_id or 0
+            if key ~= 0 and not uniqueCompletedMap[key] then
+                uniqueCompletedMap[key] = {
+                    unit_def_id = completed.unit_def_id or 0,
+                    unit_name = completed.unit_name or "Unknown",
+                    count = 0
+                }
+            end
+            if key ~= 0 then
+                uniqueCompletedMap[key].count = uniqueCompletedMap[key].count + 1
+            end
         end
-        if key ~= 0 then
-            uniqueCompletedMap[key].count = uniqueCompletedMap[key].count + 1
-        end
+
+        cachedCompletedConstructionsByTeam[teamID] = completedConstructions
+        cachedUniqueCompletedByTeam[teamID] = BuildInDiscoveryOrder(knownUniqueCompletedOrderByTeam, teamID, uniqueCompletedMap)
+        completedDirtyByTeam[teamID] = false
     end
 
-    teamData.unique_completed = BuildInDiscoveryOrder(knownUniqueCompletedOrderByTeam, teamID, uniqueCompletedMap)
+    teamData.completed_constructions = cachedCompletedConstructionsByTeam[teamID]
+    teamData.unique_completed = cachedUniqueCompletedByTeam[teamID]
 end
 
 local function FinalizeTeamGroup(teamID, teamData)
+    FinalizeCompletedConstructions(teamID, teamData)
     local activeCount = FinalizeTeamActivity(teamID, teamData)
     FinalizeCommanderInfo(teamID, teamData)
     FinalizeProgressAndIcons(teamID, teamData, activeCount)
-    FinalizeCompletedConstructions(teamID, teamData)
 end
 
 function UpdateRMLuiData()
@@ -1212,6 +1258,7 @@ function widget:UnitDestroyed(unitID, unitDefID, unitTeam)
 
         if completedRecordsByTeam[unitTeam] then
             completedRecordsByTeam[unitTeam][unitID] = nil
+            completedDirtyByTeam[unitTeam] = true
         end
     end
 
@@ -1381,11 +1428,15 @@ function widget:Shutdown()
     completedConstructionsHistory = {}
     completedByTeamAndDef = {}
     completedRecordsByTeam = {}
+    completedDirtyByTeam = {}
+    cachedCompletedConstructionsByTeam = {}
+    cachedUniqueCompletedByTeam = {}
     teamColorCache = {}
     teamNameCache = {}
     knownTeamIDs = {}
     knownIconOrderByTeam = {}
     knownUniqueCompletedOrderByTeam = {}
+    knownCompletedOrderByTeam = {}
     knownActiveConstructionOrderByTeam = {}
     activeConstructionRecordsByTeam = {}
 
