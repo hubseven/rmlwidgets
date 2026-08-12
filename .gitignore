@@ -3,5 +3,6 @@ images/
 # Local dev tools (deploy to / test against this machine's BAR install path)
 deploy.sh
 run_test.sh
-perf_test.sh
-perf_scenario/
+
+# Generated perf-test output, not source
+perf_scenario/infolog-*.txt
